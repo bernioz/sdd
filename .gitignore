@@ -21,3 +21,8 @@ logs/
 # beside it.
 /.plugins/
 /.opencode-skills/
+
+# Local Payload data (SQLite DB + uploaded files)
+/data/*
+!/data/.gitkeep
+/media/
