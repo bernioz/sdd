@@ -1,0 +1,10 @@
+{
+  "description": "Centraliza documentos, permisos y aprobaciones para equipos, con búsqueda avanzada, control de versiones y acceso seguro.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
