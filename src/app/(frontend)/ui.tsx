@@ -8,7 +8,7 @@ import type { Estado } from './lib/tipos'
 export type IconName =
   | 'home' | 'file' | 'check' | 'users' | 'share' | 'star' | 'trash' | 'search' | 'bell' | 'plus' | 'folder' | 'upload'
   | 'chevron' | 'more' | 'filter' | 'sort' | 'grid' | 'list' | 'download' | 'clock' | 'shield' | 'tag' | 'calendar'
-  | 'message' | 'close' | 'menu' | 'settings' | 'arrow' | 'lock' | 'warning' | 'refresh' | 'logout' | 'eye' | 'key' | 'edit'
+  | 'message' | 'close' | 'menu' | 'settings' | 'arrow' | 'lock' | 'warning' | 'refresh' | 'logout' | 'eye' | 'key' | 'edit' | 'sun' | 'moon'
 
 const iconPaths: Record<IconName, ReactNode> = {
   home: <><path d="m3 10 9-7 9 7"/><path d="M5 9v11h14V9"/><path d="M9 20v-6h6v6"/></>,
@@ -46,6 +46,8 @@ const iconPaths: Record<IconName, ReactNode> = {
   eye: <><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></>,
   key: <><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3M17 6l3 3M15 8l2 2"/></>,
   edit: <><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/></>,
+  sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></>,
+  moon: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>,
 }
 
 export function Icon({ name, size = 18, className = '' }: { name: IconName; size?: number; className?: string }) {
@@ -71,8 +73,8 @@ export function Button({ children, variant = 'primary', icon, onClick, type = 'b
   return <button className={`button ${variant}`} onClick={onClick} type={type} disabled={disabled} title={title} form={form}>{icon && <Icon name={icon} size={17}/>}<span>{children}</span></button>
 }
 
-export function PageTitle({ eyebrow, title, description, action }: { eyebrow?: string; title: string; description?: string; action?: ReactNode }) {
-  return <div className="page-title">{eyebrow && <div className="eyebrow">{eyebrow}</div>}<div className="title-row"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{action}</div></div>
+export function PageTitle({ eyebrow, title, description, action, onVolver }: { eyebrow?: string; title: string; description?: string; action?: ReactNode; onVolver?: () => void }) {
+  return <div className="page-title">{onVolver && <button type="button" className="sdd-volver" onClick={onVolver}><Icon name="arrow" size={16}/>Volver a documentos</button>}{eyebrow && <div className="eyebrow">{eyebrow}</div>}<div className="title-row"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{action}</div></div>
 }
 
 export function PanelHead({ title, action }: { title: string; action?: ReactNode }) {

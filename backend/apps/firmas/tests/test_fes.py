@@ -493,3 +493,76 @@ def test_verificar_por_codigo_solo_admin_con_datos_de_la_firma(documento, c_firm
     assert r.data["resultado"] == "Íntegro" and r.data["documento"]["id"] == documento.pk
     assert r.data["firmante"] == firmante.nombre_completo and r.data["cargo_firmante"] == "Secretario General"
     assert cliente(admin).get("/api/v1/firmas/verificar/SDD-NOEX-ISTE/").status_code == 404
+
+
+# --------------------------------------------------- ubicación del timbre (S-147) --
+def _textos_por_pagina(ruta):
+    """Texto de las capas (XObject) de cada página del PDF sellado."""
+    with pikepdf.open(ruta) as pdf:
+        return [
+            b"".join(xobjs[k].read_bytes() for k in xobjs.keys() if isinstance(xobjs[k], pikepdf.Stream))
+            for xobjs in (pagina.obj.Resources.get("/XObject", pikepdf.Dictionary()) for pagina in pdf.pages)
+        ]
+
+
+def _ruta_sellado(documento):
+    version = VersionDocumento.objects.get(pk=documento.version_actual_id)
+    return almacenamiento_privado().path(version.archivo_sellado.name)
+
+
+def test_timbre_por_defecto_en_pdf_subido_y_vista_previa_solo_para_el_firmante(documento, c_firmante, cliente, autor):
+    r = c_firmante.get(f"{DOC}{documento.pk}/firma/timbre/")
+    assert r.status_code == 200, r.data
+    assert len(r.data["paginas"]) == 2
+    ancho_hoja = r.data["paginas"][1]["ancho"]
+    zona = r.data["zona"]
+    # Última página, abajo a la derecha, sobre la leyenda
+    assert zona["pagina"] == 1
+    assert zona["x"] == pytest.approx(ancho_hoja - modulo_pdf.MARGEN_DERECHO_TIMBRE - modulo_pdf.ANCHO_TIMBRE)
+    assert zona["y"] == pytest.approx(modulo_pdf.ALTURA_TIMBRE_POR_DEFECTO)
+    assert zona["ancho"] == pytest.approx(modulo_pdf.ANCHO_TIMBRE)
+
+    r = c_firmante.get(f"{DOC}{documento.pk}/firma/timbre/paginas/0/")
+    assert r.status_code == 200 and r["Content-Type"] == "image/png" and r.content.startswith(b"\x89PNG")
+    assert c_firmante.get(f"{DOC}{documento.pk}/firma/timbre/paginas/9/").status_code == 404
+
+    # Quien no es el firmante designado no ve la vista previa de firma
+    c_autor = cliente(autor)
+    assert c_autor.get(f"{DOC}{documento.pk}/firma/timbre/").status_code == 403
+    assert c_autor.get(f"{DOC}{documento.pk}/firma/timbre/paginas/0/").status_code == 403
+
+
+def test_sin_mover_el_timbre_queda_en_la_posicion_por_defecto(documento, c_firmante):
+    _firmar_todo(c_firmante, documento)
+    firma = Firma.objects.get()
+    assert firma.zona_timbre["pagina"] == 1
+    textos = _textos_por_pagina(_ruta_sellado(documento))
+    assert b"FIRMADO ELECTR" not in textos[0] and b"FIRMADO ELECTR" in textos[1]
+
+
+def test_el_firmante_puede_mover_el_timbre(documento, c_firmante):
+    sid, token = _hasta_confirmar(c_firmante, documento)
+    r = c_firmante.post(f"{SOL}{sid}/confirmar/", {"token_confirmacion": token, "confirmo": True,
+                                                   "timbre": {"pagina": 0, "x": 50, "y": 300}}, format="json")
+    assert r.status_code == 201, r.data
+    firma = Firma.objects.get()
+    assert firma.zona_timbre == {"pagina": 0, "x": 50.0, "y": 300.0,
+                                 "ancho": pytest.approx(modulo_pdf.ANCHO_TIMBRE), "alto": pytest.approx(modulo_pdf.ALTO_TIMBRE)}
+    textos = _textos_por_pagina(_ruta_sellado(documento))
+    assert b"FIRMADO ELECTR" in textos[0] and b"FIRMADO ELECTR" not in textos[1]
+    evento = EventoAuditoria.objects.get(accion=acciones.DOCUMENTO_FIRMADO)
+    assert evento.datos["timbre"]["movido"] is True and evento.datos["timbre"]["pagina"] == 0
+
+
+@pytest.mark.parametrize("timbre", [{"pagina": 0, "x": 5000, "y": 10}, {"pagina": 7, "x": 10, "y": 10},
+                                    {"pagina": 0, "x": -40, "y": 10}])
+def test_timbre_fuera_de_la_hoja_no_firma_y_se_puede_reintentar(documento, c_firmante, timbre):
+    sid, token = _hasta_confirmar(c_firmante, documento)
+    r = c_firmante.post(f"{SOL}{sid}/confirmar/", {"token_confirmacion": token, "confirmo": True, "timbre": timbre},
+                        format="json")
+    assert r.status_code == 400 and r.data["codigo"] == "timbre_invalido", r.data
+    assert _sigue_por_firmar(documento)
+    # La solicitud sigue vigente: se corrige la posición y se firma
+    r = c_firmante.post(f"{SOL}{sid}/confirmar/", {"token_confirmacion": token, "confirmo": True,
+                                                   "timbre": {"pagina": 0, "x": 40, "y": 40}}, format="json")
+    assert r.status_code == 201, r.data

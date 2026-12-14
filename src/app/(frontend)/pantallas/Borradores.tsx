@@ -22,7 +22,7 @@ export function Borradores() {
   }
   const filas = lista.datos?.results ?? []
   return <div className="page document-page">
-    <PageTitle title="Mis borradores" description="Oficios y memorándums que guardaste sin crear. Solo tú puedes verlos." action={<Button icon="file" onClick={() => ir('crear')}>Crear archivo</Button>}/>
+    <PageTitle onVolver={() => ir('documentos')} title="Mis borradores" description="Oficios y memorándums que guardaste sin crear. Solo tú puedes verlos." action={<Button icon="file" onClick={() => ir('crear')}>Crear archivo</Button>}/>
     <section className="panel sdd-borradores">
       <Alerta onClose={() => setError('')}>{error}</Alerta>
       {lista.cargando ? <Cargando/> : lista.error ? <Alerta>{lista.error}</Alerta> : filas.length === 0 ?

@@ -686,3 +686,31 @@ body:has(.login){min-width:0}
 .sdd-verificar-resultado code{font-size:13px;background:#fff;padding:1px 6px;border-radius:4px;border:1px solid #d6e6ea}
 /* Mismo margen lateral que la barra superior en ventanas angostas, para que los bordes calcen. */
 @media (max-width:1180px){.page{padding-left:20px;padding-right:20px}}
+/* Árbol de carpetas: «Todos los documentos» a la izquierda; cada nivel se sangra un poco más. */
+.tree-item .sdd-tree-toggle{flex:0 0 20px}
+.tree-item .sdd-tree-name span{flex:1}
+.folder-tree .tree-children{padding-left:18px}
+/* «Volver a documentos» sobre el título (Subir, Crear archivo, Mis borradores). */
+.sdd-volver{display:inline-flex;align-items:center;gap:8px;height:38px;margin-bottom:16px;padding:0 16px 0 12px;border:1px solid #d3e3e9;border-radius:9px;background:#fff;color:#24434f;font-size:13px;font-weight:600;box-shadow:0 1px 2px rgba(16,40,48,.06);transition:background .15s,border-color .15s,color .15s}
+.sdd-volver svg{transform:rotate(180deg);color:#007c99}
+.sdd-volver:hover{background:#e6f6fa;border-color:#9fd3e0;color:#00556b}
+/* Ubicar el timbre antes de firmar (S-147). */
+.sdd-timbre{display:flex;flex-direction:column;gap:10px;margin:14px 0}
+.sdd-timbre-barra{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.sdd-timbre-barra>div:first-child{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px}
+.sdd-timbre-barra strong{color:#15333a;font-size:13px}
+.sdd-timbre-barra small{color:#68778c;font-size:12px}
+.sdd-timbre-paginas{display:flex;align-items:center;gap:6px;color:#24434f;font-size:12px;font-weight:600}
+.sdd-timbre-paginas button{width:28px;height:28px;display:grid;place-items:center;border:1px solid #d3e3e9;border-radius:7px;background:#fff;color:#24434f}
+.sdd-timbre-paginas button:first-child svg{transform:rotate(180deg)}
+.sdd-timbre-paginas button:disabled{opacity:.4;cursor:default}
+.sdd-timbre-marco{display:flex;justify-content:center;padding:14px;border:1px solid #d3e3e9;border-radius:10px;background:#e9eff2}
+.sdd-timbre-hoja{position:relative;background:#fff;box-shadow:0 2px 10px rgba(16,40,48,.18);cursor:crosshair;touch-action:none;user-select:none;overflow:hidden}
+.sdd-timbre-hoja img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.sdd-timbre-sello{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.15em;border:1.5px dashed #0083a4;border-radius:.35em;background:rgba(238,249,251,.9);color:#1f3540;line-height:1.15;text-align:center;cursor:grab;box-shadow:0 0 0 3px rgba(0,131,164,.15)}
+.sdd-timbre-sello:active{cursor:grabbing}
+.sdd-timbre-sello b{color:#0b5e75;font-size:1.05em}
+.sdd-timbre-sello strong{font-size:1.15em}
+.sdd-timbre-sello span{font-size:1em;color:#4a6370}
+.sdd-timbre-cargando{display:block;padding:24px;color:#68778c;font-size:12px;text-align:center}
+.sdd-timbre-barra .sdd-enlace:disabled{opacity:.45;cursor:default;text-decoration:none}

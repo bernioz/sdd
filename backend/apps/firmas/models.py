@@ -107,6 +107,10 @@ class Firma(models.Model):
     codigo_verificacion = models.CharField(max_length=32, unique=True)
     comprobante = models.FileField(storage=almacenamiento_privado, upload_to=ruta_firma, max_length=255)
     sha256_comprobante = models.CharField(max_length=64)
+    zona_timbre = models.JSONField(
+        null=True, blank=True,
+        help_text="Dónde quedó el timbre: {pagina, x, y, ancho, alto} en puntos PDF (S-147).",
+    )
 
     objects = FirmaQuerySet.as_manager()
 

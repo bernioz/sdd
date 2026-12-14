@@ -130,9 +130,11 @@ La lógica de negocio vive en `services.py` (y en `acceso.py` / `autenticacion.p
 | GET | `/categorias/{id}/historial/` | administrador (HU-15) |
 | GET | `/firmantes-disponibles/` | todos: opciones de «Enviar a firmar a» (FES), sin el propio usuario |
 | GET | `/firmas/pendientes/?tipo_firma=FES\|FEA` | firmante: sección «Por firmar», solo lo asignado a él (HU-25) |
+| GET | `/documentos/{id}/firma/timbre/` | firmante asignado: tamaño de las páginas y posición por defecto del timbre |
+| GET | `/documentos/{id}/firma/timbre/paginas/{n}/` | firmante asignado: PNG de la página `n` (desde 0) para ubicar el timbre |
 | POST | `/documentos/{id}/firma/iniciar/` | firmante asignado: envía el código al correo (CU-03) |
 | POST | `/firmas/solicitudes/{uuid}/verificar/` `{codigo}` | firmante asignado: devuelve `token_confirmacion` y la pregunta de confirmación |
-| POST | `/firmas/solicitudes/{uuid}/confirmar/` `{token_confirmacion, confirmo: true}` | firmante asignado: firma |
+| POST | `/firmas/solicitudes/{uuid}/confirmar/` `{token_confirmacion, confirmo: true, timbre?: {pagina, x, y}}` | firmante asignado: firma |
 | POST | `/firmas/solicitudes/{uuid}/cancelar/` | firmante asignado |
 | GET | `/documentos/{id}/firmas/` | Lectura: pestaña «Firmas» (HU-28) |
 | GET | `/firmas/{id}/comprobante/`, `/firmas/{id}/integridad/` | Lectura |
@@ -167,9 +169,9 @@ Con `celery beat`: aviso del certificado FEA a las 08:00 (HU-32), vencimientos d
 
 1. `POST /documentos/{id}/firma/iniciar/`: el servidor valida que el usuario sea el firmante asignado (no el autor, con permiso) y envía un código de 6 dígitos a su correo. En desarrollo el correo llega a Mailpit (http://localhost:8025).
 2. `POST /firmas/solicitudes/{uuid}/verificar/` con `{"codigo": "123456"}`: devuelve `token_confirmacion` y la pregunta «¿Estás seguro de que quieres firmar este documento?». Un código incorrecto descuenta intentos (`codigo_incorrecto`, `intentos_agotados`).
-3. Solo si la persona pulsa «Sí, firmar»: `POST /firmas/solicitudes/{uuid}/confirmar/` con `{"token_confirmacion": "...", "confirmo": true}`. Sin eso no se firma (`confirmacion_requerida`).
+3. Solo si la persona pulsa «Sí, firmar»: `POST /firmas/solicitudes/{uuid}/confirmar/` con `{"token_confirmacion": "...", "confirmo": true}`. Sin eso no se firma (`confirmacion_requerida`). Opcional: `"timbre": {"pagina": 0, "x": 50, "y": 300}` (puntos PDF, esquina inferior izquierda) si el firmante movió el timbre; fuera de la hoja responde `400 timbre_invalido` y no firma.
 
-La versión firmada se descarga como PDF sellado (`?original=true` para el original): mismas páginas que el original, con una leyenda de firma en el pie de cada página y, si el documento se hizo con «Crear archivo», un timbre con nombre, cargo, fecha y código sobre el nombre del firmante. No se agrega página de firma: la evidencia completa está en el comprobante (`/firmas/{id}/comprobante/`). El cargo sale del campo `cargo` del usuario. Parámetros: `FIRMA_*` en `.env.example`.
+La versión firmada se descarga como PDF sellado (`?original=true` para el original): mismas páginas que el original, con una leyenda de firma en el pie de cada página y un timbre con nombre, cargo, fecha y código. Por defecto el timbre va sobre el nombre del firmante (oficios de «Crear archivo») o en la última página, abajo a la derecha (PDF subidos); el firmante lo puede mover antes de firmar (S-147). La vista previa usa `pypdfium2`. No se agrega página de firma: la evidencia completa está en el comprobante (`/firmas/{id}/comprobante/`). El cargo sale del campo `cargo` del usuario. Parámetros: `FIRMA_*` en `.env.example`.
 
 ## Reglas que se cumplen en la base de datos
 

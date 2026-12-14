@@ -7,6 +7,11 @@ import {
   sanitizeHtmlAttribute,
 } from "@/lib/make-site-settings"
 import "./styles.css"
+import "./tema-oscuro.css"
+import "./tema-oscuro-extra.css"
+
+// Se ejecuta antes de pintar para que no haya un destello claro al cargar en modo oscuro.
+const scriptTema = `try{var t=localStorage.getItem('sdd-tema');if(t!=='claro'&&t!=='oscuro')t=matchMedia('(prefers-color-scheme: dark)').matches?'oscuro':'claro';document.documentElement.dataset.tema=t}catch(e){}`
 
 const defaultTitle = "Gestión Documental · Corporación Municipal de San Miguel"
 const title = makeSiteSettings.title ?? defaultTitle
@@ -56,8 +61,9 @@ export default function RootLayout({
   const customScripts = makeSiteSettings.customScripts
 
   return (
-    <html lang={language}>
+    <html lang={language} suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: scriptTema }} />
         {renderHeadCustomCode(customScripts?.headStart, "head-start")}
         {renderHeadCustomCode(customScripts?.headEnd, "head-end")}
       </head>

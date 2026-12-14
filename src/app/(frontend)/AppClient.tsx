@@ -63,6 +63,22 @@ function Notificaciones() {
   </div>
 }
 
+type Tema = 'claro' | 'oscuro'
+
+/** Alterna el tema. La preferencia se guarda en este navegador; sin preferencia se sigue al sistema (ver layout.tsx). */
+function BotonTema() {
+  const [tema, setTema] = useState<Tema>('claro')
+  useEffect(() => { setTema(document.documentElement.dataset.tema === 'oscuro' ? 'oscuro' : 'claro') }, [])
+  const cambiar = () => {
+    const nuevo: Tema = tema === 'oscuro' ? 'claro' : 'oscuro'
+    document.documentElement.dataset.tema = nuevo
+    try { localStorage.setItem('sdd-tema', nuevo) } catch { /* modo privado: solo dura la sesión */ }
+    setTema(nuevo)
+  }
+  const texto = tema === 'oscuro' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'
+  return <button className="topnav-icono" onClick={cambiar} title={texto} aria-label={texto}><Icon name={tema === 'oscuro' ? 'sun' : 'moon'} size={19}/></button>
+}
+
 function MenuUsuario({ onPassword }: { onPassword: () => void }) {
   const { usuario, cerrarSesion } = useApp2()
   const [abierto, setAbierto] = useState(false)
@@ -167,6 +183,7 @@ function BarraSuperior({ onPassword }: { onPassword: () => void }) {
       <div className="topnav-der">
         <Buscador/>
         <BotonNuevo/>
+        <BotonTema/>
         <Notificaciones/>
         <MenuUsuario onPassword={onPassword}/>
       </div>

@@ -1,0 +1,20 @@
+/* Ajustes manuales del modo oscuro (tema-oscuro.css se genera solo; ver scripts/generar-tema-oscuro.mjs). */
+html[data-tema="oscuro"] { color-scheme: dark; }
+/* Fondo de página un poco más oscuro que los paneles, para que estos se distingan. */
+html[data-tema="oscuro"], html[data-tema="oscuro"] body { background: #121822; }
+html[data-tema="oscuro"] body { color: #dbe3ec; }
+/* Controles de formulario sin color propio: el navegador los pinta claros. */
+html[data-tema="oscuro"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-tema="oscuro"] select,
+html[data-tema="oscuro"] textarea { color: #dbe3ec; }
+html[data-tema="oscuro"] input::placeholder, html[data-tema="oscuro"] textarea::placeholder { color: #7f8ea3; }
+/* La hoja del oficio sigue siendo papel blanco. */
+html[data-tema="oscuro"] .office-paper { color: #111; }
+html[data-tema="oscuro"] .sdd-horizontal { background: #121822; }
+/* El escudo es una línea oscura: en modo oscuro se muestra en blanco. */
+html[data-tema="oscuro"] .topnav img[src*="escudo"] { filter: brightness(0) invert(1); opacity: .92; }
+/* Vista previa del timbre: la hoja y el sello siguen viéndose como papel. */
+html[data-tema="oscuro"] .sdd-timbre-sello { background: rgba(238,249,251,.9); color: #1f3540; }
+html[data-tema="oscuro"] .sdd-timbre-sello b { color: #0b5e75; }
+html[data-tema="oscuro"] .sdd-timbre-sello span { color: #4a6370; }
+html[data-tema="oscuro"] .sdd-timbre-hoja { background: #fff; }

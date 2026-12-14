@@ -45,22 +45,42 @@ function Arbol({ nodos, activa, abiertas, onAbrir, onElegir }: { nodos: NodoCarp
   </div>)}</>
 }
 
-function ModalCarpeta({ carpeta, padre, onClose, onListo }: { carpeta?: Carpeta; padre?: Carpeta; onClose: () => void; onListo: () => void }) {
+/** Carpetas en orden de árbol con su nivel, para listarlas sangradas en un <select>. */
+function aplanar(nodos: NodoCarpeta[], nivel = 0): [NodoCarpeta, number][] {
+  return [...nodos].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).flatMap(n => [[n, nivel] as [NodoCarpeta, number], ...aplanar(n.hijos, nivel + 1)])
+}
+
+function ModalCarpeta({ carpeta, padre, carpetas, admin, onClose, onListo }: { carpeta?: Carpeta; padre?: Carpeta; carpetas: Carpeta[]; admin: boolean; onClose: () => void; onListo: (creada?: Carpeta) => void }) {
+  // Dónde se puede crear: en la raíz solo un administrador; dentro, donde se tenga Edición (lo valida también el backend).
+  const destinos = useMemo(() => aplanar(arbolDe(carpetas)).filter(([c]) => admin || c.nivel_acceso === 'EDICION'), [carpetas, admin])
+  const inicial = padre && destinos.some(([c]) => c.id === padre.id) ? String(padre.id) : admin ? '' : String(destinos[0]?.[0].id ?? '')
   const [nombre, setNombre] = useState(carpeta?.nombre ?? '')
+  const [ubicacion, setUbicacion] = useState(inicial)
   const { ocupado, error, ejecutar } = useAccion()
+  const sinDestino = !carpeta && !admin && destinos.length === 0
   const guardar = async (e: FormEvent) => {
     e.preventDefault()
-    const ok = await ejecutar(() => carpeta
-      ? api(`/carpetas/${carpeta.id}/`, { method: 'PATCH', json: { nombre } })
-      : api('/carpetas/', { json: { nombre, padre: padre?.id ?? null } }))
-    if (ok) onListo()
+    let creada: Carpeta | undefined
+    const ok = await ejecutar(async () => {
+      if (carpeta) await api(`/carpetas/${carpeta.id}/`, { method: 'PATCH', json: { nombre } })
+      else creada = await api<Carpeta>('/carpetas/', { json: { nombre, padre: ubicacion ? Number(ubicacion) : null } })
+    })
+    if (ok) onListo(creada)
   }
-  return <Modal titulo={carpeta ? 'Renombrar carpeta' : 'Nueva carpeta'} subtitulo={carpeta ? carpeta.nombre : padre ? `Dentro de ${padre.nombre}` : 'En la raíz'} onClose={onClose}
-    footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button type="submit" form="form-carpeta" icon="check" disabled={ocupado || !nombre.trim()}>Guardar</Button></>}>
+  const ruta = ubicacion ? rutaCarpeta(carpetas, Number(ubicacion)) : ''
+  return <Modal titulo={carpeta ? 'Renombrar carpeta' : 'Nueva carpeta'} subtitulo={carpeta ? carpeta.nombre : ruta ? `Dentro de ${ruta}` : 'Carpeta principal'} onClose={onClose}
+    footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button type="submit" form="form-carpeta" icon="check" disabled={ocupado || !nombre.trim() || sinDestino}>Guardar</Button></>}>
     <form id="form-carpeta" onSubmit={guardar} className="sdd-form">
       <Alerta>{error}</Alerta>
       <label className="sdd-campo"><span>Nombre</span><input autoFocus value={nombre} onChange={e => setNombre(e.target.value)} maxLength={120}/></label>
-      {!carpeta && <small className="sdd-ayuda">La carpeta hereda los permisos de su carpeta padre.</small>}
+      {!carpeta && <label className="sdd-campo"><span>Crear dentro de</span>
+        <select value={ubicacion} onChange={e => setUbicacion(e.target.value)} disabled={sinDestino}>
+          {admin && <option value="">Ninguna: carpeta principal</option>}
+          {destinos.map(([c, nivel]) => <option key={c.id} value={c.id}>{'    '.repeat(nivel)}{c.nombre}</option>)}
+        </select>
+      </label>}
+      {!carpeta && <small className="sdd-ayuda">{sinDestino ? 'No tienes permiso de edición en ninguna carpeta. Pide acceso a un administrador.'
+        : ubicacion ? 'La subcarpeta hereda los permisos de su carpeta padre.' : 'Una carpeta principal parte sin acceso para los demás: asigna permisos en Administración › Permisos.'}</small>}
     </form>
   </Modal>
 }
@@ -101,6 +121,8 @@ export function Documentos({ modo = 'explorar' }: { modo?: Modo }) {
   const carpeta = carpetas.datos?.find(c => c.id === carpetaId)
   const migas = carpeta ? rutaCarpeta(carpetas.datos ?? [], carpeta.id).split(' / ') : []
   const puedeEditarCarpeta = esAdmin(usuario) || carpeta?.nivel_acceso === 'EDICION'
+  // Crear carpetas: un admin siempre (también en la raíz); el resto, si tiene Edición en alguna.
+  const puedeCrearCarpeta = esAdmin(usuario) || (carpetas.datos ?? []).some(c => c.nivel_acceso === 'EDICION')
   const filas = lista.datos?.results ?? []
 
   const elegir = (id?: number) => { setCarpetaId(id); setPagina(1); setSeleccion([]); if (id) setAbiertas(a => new Set(a).add(id)) }
@@ -172,20 +194,24 @@ export function Documentos({ modo = 'explorar' }: { modo?: Modo }) {
   return <div className="page document-page">
     <PageTitle title="Documentos" description={titulos.explorar[1]} action={<div className="sdd-acciones">
       {carpeta && puedeEditarCarpeta && <><Button variant="ghost" icon="edit" onClick={() => setModal('renombrar')}>Renombrar</Button><Button variant="ghost" icon="trash" onClick={eliminarCarpeta}>Eliminar carpeta</Button></>}
-      <Button variant="secondary" icon="folder" onClick={() => setModal('nueva')}>Nueva carpeta</Button>
+      {puedeCrearCarpeta && <Button variant="secondary" icon="folder" onClick={() => setModal('nueva')}>Nueva carpeta</Button>}
       <Button icon="upload" onClick={() => ir('subir', { carpetaId })}>Subir aquí</Button>
     </div>}/>
     {pestanas}
     <div className="breadcrumbs"><span><button onClick={() => elegir(undefined)}>Todos los documentos</button></span>{migas.map((m, i) => <span key={`${m}-${i}`}><Icon name="chevron" size={13}/><button>{m}</button></span>)}</div>
     <div className="explorer-layout">
       <aside className="folder-tree panel">
-        <div className="tree-head"><span>CARPETAS</span><button title="Nueva carpeta" onClick={() => setModal('nueva')}><Icon name="plus" size={17}/></button></div>
-        <div className={`tree-item ${!carpetaId ? 'active' : ''}`}><span className="sdd-tree-toggle"/><button className="sdd-tree-name" onClick={() => elegir(undefined)}><Icon name="folder" size={17}/><span>Todos los documentos</span></button></div>
+        <div className="tree-head"><span>CARPETAS</span>{puedeCrearCarpeta && <button title="Nueva carpeta" onClick={() => setModal('nueva')}><Icon name="plus" size={17}/></button>}</div>
+        <div className={`tree-item sdd-tree-raiz ${!carpetaId ? 'active' : ''}`}><button className="sdd-tree-name" onClick={() => elegir(undefined)}><Icon name="folder" size={17}/><span>Todos los documentos</span></button></div>
         {carpetas.cargando ? <Cargando/> : carpetas.error ? <Alerta>{carpetas.error}</Alerta> : <div className="tree-children"><Arbol nodos={arbol} activa={carpetaId} abiertas={abiertas} onAbrir={alternar} onElegir={elegir}/></div>}
         {carpetas.datos?.length === 0 && <p className="sdd-vacio">No tienes acceso a ninguna carpeta todavía. Pide permisos a un administrador.</p>}
       </aside>
       {tabla}
     </div>
-    {modal && <ModalCarpeta carpeta={modal === 'renombrar' ? carpeta : undefined} padre={modal === 'nueva' ? carpeta : undefined} onClose={() => setModal(null)} onListo={() => { setModal(null); avisar(modal === 'nueva' ? 'Carpeta creada.' : 'Carpeta actualizada.'); carpetas.recargar() }}/>}
+    {modal && <ModalCarpeta carpeta={modal === 'renombrar' ? carpeta : undefined} padre={modal === 'nueva' ? carpeta : undefined} carpetas={carpetas.datos ?? []} admin={esAdmin(usuario)} onClose={() => setModal(null)} onListo={creada => {
+      setModal(null); avisar(modal === 'nueva' ? 'Carpeta creada.' : 'Carpeta actualizada.'); carpetas.recargar()
+      // Se entra a la carpeta nueva y se despliega su padre en el árbol.
+      if (creada) { if (creada.padre) setAbiertas(a => new Set(a).add(creada.padre!)); elegir(creada.id) }
+    }}/>}
   </div>
 }

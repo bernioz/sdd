@@ -10,3 +10,4 @@ django-otp==1.8.0
 argon2-cffi==25.1.0
 reportlab==4.4.4
 pikepdf==9.11.0
+pypdfium2==5.15.2

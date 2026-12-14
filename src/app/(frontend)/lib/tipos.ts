@@ -83,6 +83,9 @@ export type PorFirmar = {
 }
 export type ResumenFirma = { documento_id: number; titulo: string; version: number; nombre_archivo: string; tipo_firma: string; firmante: string | null }
 export type InicioFirma = { solicitud_id: string; correo: string; expira: string; intentos_permitidos: number; resumen: ResumenFirma }
+/** Posición del timbre en puntos PDF (origen abajo a la izquierda, como en el PDF). */
+export type ZonaTimbre = { pagina: number; x: number; y: number; ancho: number; alto: number }
+export type VistaTimbre = { version: number; paginas: { ancho: number; alto: number }[]; zona: ZonaTimbre }
 export type Verificacion = { token_confirmacion: string; expira: string; pregunta: string; resumen: ResumenFirma }
 export type Firma = {
   id: number; version: number; firmante: UsuarioResumen; tipo_firma: TipoFirma; metodo: string; metodo_etiqueta: string

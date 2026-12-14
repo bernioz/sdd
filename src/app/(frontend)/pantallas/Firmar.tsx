@@ -1,9 +1,9 @@
 'use client'
 
-import { FormEvent, useEffect, useState } from 'react'
-import { api, mensajeDe, urlApi } from '../lib/api'
+import { FormEvent, PointerEvent as EventoPuntero, useEffect, useRef, useState } from 'react'
+import { api, blob, mensajeDe, urlApi } from '../lib/api'
 import { fechaHora, TIPOS_FIRMA } from '../lib/textos'
-import type { Firma, InicioFirma, TipoFirma, Verificacion } from '../lib/tipos'
+import type { Firma, InicioFirma, TipoFirma, Verificacion, VistaTimbre, ZonaTimbre } from '../lib/tipos'
 import { useApp } from '../contexto'
 import { Alerta, Avatar, Button, FileMark, Icon, Modal } from '../ui'
 
@@ -15,9 +15,103 @@ function useCuentaRegresiva(hasta?: string) {
   return `${String(Math.floor(resto / 60)).padStart(2, '0')}:${String(resto % 60).padStart(2, '0')}`
 }
 
+const limitar = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
+
+/**
+ * Vista previa del documento con el timbre en su posición por defecto; el firmante lo puede
+ * arrastrar (o hacer clic donde lo quiere) y cambiar de página. Informa la zona elegida,
+ * o null si se deja la posición por defecto (S-147).
+ */
+function UbicarTimbre({ documentoId, onCambio }: { documentoId: number; onCambio: (z: ZonaTimbre | null) => void }) {
+  const { usuario } = useApp()
+  const [vista, setVista] = useState<VistaTimbre | null>(null)
+  const [zona, setZona] = useState<ZonaTimbre | null>(null)
+  const [imagenes, setImagenes] = useState<Record<number, string>>({})
+  const [error, setError] = useState('')
+  const [anchoPx, setAnchoPx] = useState(0)
+  const hoja = useRef<HTMLDivElement>(null)
+  const arrastre = useRef<{ dx: number; dy: number } | null>(null)
+
+  useEffect(() => {
+    api<VistaTimbre>(`/documentos/${documentoId}/firma/timbre/`).then(v => { setVista(v); setZona(v.zona) }).catch(e => setError(mensajeDe(e)))
+  }, [documentoId])
+  // Imagen de la página visible (se pide una sola vez por página).
+  const pagina = zona?.pagina
+  useEffect(() => {
+    if (pagina === undefined || imagenes[pagina]) return
+    blob(`/documentos/${documentoId}/firma/timbre/paginas/${pagina}/`)
+      .then(b => setImagenes(m => ({ ...m, [pagina]: URL.createObjectURL(b) })))
+      .catch(e => setError(mensajeDe(e)))
+  }, [documentoId, pagina, imagenes])
+  useEffect(() => () => Object.values(imagenes).forEach(u => URL.revokeObjectURL(u)), []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!hoja.current) return
+    const obs = new ResizeObserver(([e]) => setAnchoPx(e.contentRect.width))
+    obs.observe(hoja.current)
+    return () => obs.disconnect()
+  }, [vista])
+
+  if (error) return <Alerta>{`No se pudo cargar la vista previa del timbre: ${error}`}</Alerta>
+  if (!vista || !zona) return <div className="sdd-timbre-cargando">Cargando la vista previa…</div>
+
+  const { ancho: W, alto: H } = vista.paginas[zona.pagina]
+  const escala = anchoPx / W // píxeles por punto
+  const mover = (z: ZonaTimbre) => {
+    const p = vista.paginas[z.pagina]
+    const nueva = { ...z, x: limitar(z.x, 0, p.ancho - z.ancho), y: limitar(z.y, 0, p.alto - z.alto) }
+    setZona(nueva)
+    const d = vista.zona
+    onCambio(nueva.pagina === d.pagina && Math.abs(nueva.x - d.x) < 0.5 && Math.abs(nueva.y - d.y) < 0.5 ? null : nueva)
+  }
+  // Coordenadas del puntero → puntos PDF (el PDF mide y desde abajo).
+  const enPuntos = (e: EventoPuntero) => {
+    const caja = hoja.current!.getBoundingClientRect()
+    return { x: (e.clientX - caja.left) / escala, y: (caja.bottom - e.clientY) / escala }
+  }
+  const empezar = (e: EventoPuntero<HTMLDivElement>) => {
+    e.preventDefault(); e.stopPropagation()
+    const p = enPuntos(e)
+    arrastre.current = { dx: p.x - zona.x, dy: p.y - zona.y }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  const arrastrar = (e: EventoPuntero) => {
+    if (!arrastre.current) return
+    const p = enPuntos(e)
+    mover({ ...zona, x: p.x - arrastre.current.dx, y: p.y - arrastre.current.dy })
+  }
+  const soltar = () => { arrastre.current = null }
+  const clicEnHoja = (e: EventoPuntero) => { const p = enPuntos(e); mover({ ...zona, x: p.x - zona.ancho / 2, y: p.y - zona.alto / 2 }) }
+  const total = vista.paginas.length
+  const movido = !(zona.pagina === vista.zona.pagina && Math.abs(zona.x - vista.zona.x) < 0.5 && Math.abs(zona.y - vista.zona.y) < 0.5)
+  const pt = (n: number) => `${n * escala}px`
+
+  return <div className="sdd-timbre">
+    <div className="sdd-timbre-barra">
+      <div><strong>Ubicación del timbre</strong><small>Arrástralo o haz clic donde quieras ponerlo.</small></div>
+      {total > 1 && <div className="sdd-timbre-paginas">
+        <button type="button" onClick={() => mover({ ...zona, pagina: zona.pagina - 1 })} disabled={zona.pagina === 0} aria-label="Página anterior"><Icon name="chevron" size={15}/></button>
+        <span>Página {zona.pagina + 1} de {total}</span>
+        <button type="button" onClick={() => mover({ ...zona, pagina: zona.pagina + 1 })} disabled={zona.pagina === total - 1} aria-label="Página siguiente"><Icon name="chevron" size={15}/></button>
+      </div>}
+      <button type="button" className="sdd-enlace" onClick={() => mover(vista.zona)} disabled={!movido}>Volver a la posición original</button>
+    </div>
+    <div className="sdd-timbre-marco">
+      <div ref={hoja} className="sdd-timbre-hoja" style={{ aspectRatio: `${W} / ${H}`, width: `min(100%, calc(56vh * ${W / H}))` }}
+        onPointerDown={clicEnHoja} onPointerMove={arrastrar} onPointerUp={soltar}>
+        {imagenes[zona.pagina] ? <img src={imagenes[zona.pagina]} alt={`Página ${zona.pagina + 1}`} draggable={false}/> : <span className="sdd-timbre-cargando">Cargando página…</span>}
+        {anchoPx > 0 && <div className="sdd-timbre-sello" role="slider" aria-label="Timbre de firma" aria-valuetext={`Página ${zona.pagina + 1}`}
+          style={{ left: pt(zona.x), bottom: pt(zona.y + 2 * 72 / 25.4), width: pt(zona.ancho), height: pt(zona.alto - 2 * 72 / 25.4), fontSize: pt(7) }}
+          onPointerDown={empezar} onPointerMove={arrastrar} onPointerUp={soltar}>
+          <b>FIRMADO ELECTRÓNICAMENTE (FES)</b><strong>{usuario.nombre_completo}</strong>{usuario.cargo && <span>{usuario.cargo}</span>}<span>Fecha · código de verificación</span>
+        </div>}
+      </div>
+    </div>
+  </div>
+}
+
 /** Asistente de firma FES (CU-03): código por correo → confirmación explícita → firma. */
 export function FirmaFES({ documentoId, titulo, onClose, onFirmado }: { documentoId: number; titulo: string; onClose: () => void; onFirmado: () => void }) {
-  const { usuario } = useApp()
+  const { usuario, abrirDocumento } = useApp()
   const [paso, setPaso] = useState<'inicio' | 'codigo' | 'confirmar' | 'listo'>('inicio')
   const [inicio, setInicio] = useState<InicioFirma | null>(null)
   const [verificacion, setVerificacion] = useState<Verificacion | null>(null)
@@ -25,6 +119,7 @@ export function FirmaFES({ documentoId, titulo, onClose, onFirmado }: { document
   const [codigo, setCodigo] = useState('')
   const [error, setError] = useState('')
   const [ocupado, setOcupado] = useState(false)
+  const [timbre, setTimbre] = useState<ZonaTimbre | null>(null)
   const resta = useCuentaRegresiva(paso === 'codigo' ? inicio?.expira : verificacion?.expira)
 
   const correr = async (fn: () => Promise<void>) => {
@@ -41,7 +136,7 @@ export function FirmaFES({ documentoId, titulo, onClose, onFirmado }: { document
     setPaso('confirmar')
   }) }
   const confirmar = () => correr(async () => {
-    setFirma(await api<Firma>(`/firmas/solicitudes/${inicio!.solicitud_id}/confirmar/`, { json: { token_confirmacion: verificacion!.token_confirmacion, confirmo: true } }))
+    setFirma(await api<Firma>(`/firmas/solicitudes/${inicio!.solicitud_id}/confirmar/`, { json: { token_confirmacion: verificacion!.token_confirmacion, confirmo: true, timbre: timbre && { pagina: timbre.pagina, x: timbre.x, y: timbre.y } } }))
     setPaso('listo')
     onFirmado()
   })
@@ -55,7 +150,8 @@ export function FirmaFES({ documentoId, titulo, onClose, onFirmado }: { document
   if (paso === 'listo' && firma) return <Modal titulo="Documento firmado correctamente" onClose={onClose} footer={<>
     <a className="button secondary" href={urlApi(`/firmas/${firma.id}/comprobante/`)}><Icon name="download" size={17}/><span>Descargar comprobante</span></a>
     <a className="button secondary" href={urlApi(`/documentos/${documentoId}/descargar/`)}><Icon name="download" size={17}/><span>PDF firmado</span></a>
-    <Button onClick={onClose}>Ver documento</Button></>}>
+    {/* Desde «Por firmar» el documento ya no está en la lista: se abre su detalle. */}
+    <Button onClick={() => { onClose(); abrirDocumento(documentoId) }}>Ver documento</Button></>}>
     <div className="sdd-resultado ok"><span><Icon name="check" size={28}/></span><p>La firma quedó registrada y el documento está bloqueado.</p></div>
     <div className="signature-receipt"><div><small>Firmante</small><strong>{firma.firmante.nombre_completo}</strong></div><div><small>Tipo</small><strong>{TIPOS_FIRMA.FES}</strong></div><div><small>Fecha y hora</small><strong>{fechaHora(firma.fecha)}</strong></div><div><small>Código de verificación</small><strong>{firma.codigo_verificacion}</strong></div></div>
   </Modal>
@@ -76,10 +172,11 @@ export function FirmaFES({ documentoId, titulo, onClose, onFirmado }: { document
     </form>
   </Modal>
 
-  return <Modal eyebrow="FIRMA ELECTRÓNICA" titulo="Firmar documento" subtitulo="Verifica los datos antes de continuar." onClose={onClose} footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button icon="arrow" onClick={enviarCodigo} disabled={ocupado}>{ocupado ? 'Enviando...' : 'Enviar código a mi correo'}</Button></>}>
+  return <Modal ancho={780} eyebrow="FIRMA ELECTRÓNICA" titulo="Firmar documento" subtitulo="Verifica los datos y la ubicación del timbre antes de continuar." onClose={onClose} footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button icon="arrow" onClick={enviarCodigo} disabled={ocupado}>{ocupado ? 'Enviando...' : 'Enviar código a mi correo'}</Button></>}>
     <Alerta onClose={() => setError('')}>{error}</Alerta>
     {cabecera}
     <label className="readonly-field"><span>Tipo de firma</span><div><Icon name="shield" size={16}/><strong>{TIPOS_FIRMA.FES}</strong></div><small>Registra tu identidad, la fecha, la hora y tu dirección IP. Se te pedirá un código enviado a tu correo.</small></label>
+    <UbicarTimbre documentoId={documentoId} onCambio={setTimbre}/>
     <div className="signer-identity"><span>Firmante</span><div><Avatar nombre={usuario.nombre_completo} id={usuario.id}/><div><strong>{usuario.nombre_completo}</strong><small>{usuario.email} · Firmante autorizado</small></div><Icon name="check" size={16}/></div></div>
   </Modal>
 }

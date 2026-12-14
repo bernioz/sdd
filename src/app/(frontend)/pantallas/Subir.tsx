@@ -94,7 +94,7 @@ export function Subir() {
 
   const reiniciar = () => { setCreado(null); setArchivo(null); setTitulo(''); setEtiquetas([]); setVence(''); setFirmante('') }
 
-  if (creado) return <div className="page upload-page"><PageTitle title="Subir documento" description="Añade contenido al espacio documental."/>
+  if (creado) return <div className="page upload-page"><PageTitle onVolver={() => ir('documentos', { carpetaId: ruta.carpetaId })} title="Subir documento" description="Añade contenido al espacio documental."/>
     <section className="panel upload-success-page"><span><Icon name="check" size={30}/></span><h2>Documento subido correctamente</h2>
       <p>«{creado.titulo}» quedó en {creado.carpeta.nombre} con estado <strong>{creado.estado_etiqueta}</strong>. {creado.resumen_flujo}</p>
       <div><Button variant="secondary" onClick={reiniciar} icon="upload">Subir otro documento</Button><Button onClick={() => abrirDocumento(creado.id)}>Ver documento</Button></div></section></div>
@@ -102,7 +102,7 @@ export function Subir() {
   const err = (campo: string) => errores[campo] ? <small className="sdd-error-campo">{errores[campo]}</small> : null
 
   return <div className="page upload-page">
-    <PageTitle title="Subir documento" description="Añade un archivo y completa sus datos. El tipo de firma lo decide la categoría."/>
+    <PageTitle onVolver={() => ir('documentos', { carpetaId: ruta.carpetaId })} title="Subir documento" description="Añade un archivo y completa sus datos. El tipo de firma lo decide la categoría."/>
     <form className="panel upload-workspace" onSubmit={subir}>
       <div className="upload-page-head"><div><span><Icon name="upload"/></span><div><h2>Nuevo documento</h2><p>Los campos marcados con * son obligatorios.</p></div></div></div>
       <div className="upload-body">

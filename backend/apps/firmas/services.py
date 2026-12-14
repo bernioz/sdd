@@ -295,8 +295,12 @@ def verificar_codigo(ctx, solicitud_id, codigo):
 
 
 # ---------------------------------------------------------------- paso 3 --
-def confirmar_firma(ctx, solicitud_id, token, confirmo):
-    """CU-03 pasos 6 a 10. Sin la confirmación explícita y un token válido no se firma."""
+def confirmar_firma(ctx, solicitud_id, token, confirmo, timbre=None):
+    """
+    CU-03 pasos 6 a 10. Sin la confirmación explícita y un token válido no se firma.
+    `timbre` ({pagina, x, y} en puntos PDF) es la posición elegida por el firmante;
+    si no viene, el timbre va en la posición por defecto (S-147).
+    """
     if confirmo is not True or not token:
         raise ErrorNegocio(
             f"Debes confirmar la firma respondiendo «{PREGUNTA_CONFIRMACION}».", codigo="confirmacion_requerida"
@@ -323,7 +327,7 @@ def confirmar_firma(ctx, solicitud_id, token, confirmo):
             else:
                 doc, error = _revalidar(ctx, solicitud)
                 if error is None:
-                    firma = _firmar(ctx, doc, solicitud, almacen, escritos)
+                    firma = _firmar(ctx, doc, solicitud, almacen, escritos, timbre)
     except Exception:
         for nombre in escritos:  # si algo falló, no quedan archivos huérfanos
             try:
@@ -343,15 +347,57 @@ def _guardar(almacen, carpeta, contenido, escritos):
     return nombre
 
 
-def _firmar(ctx, doc, solicitud, almacen, escritos):
-    version = VersionDocumento.objects.get(pk=doc.version_actual_id)
-    ruta = almacen.path(version.archivo.name)
-    if not almacen.exists(version.archivo.name) or sha256_de_ruta(ruta) != version.sha256:
+def _original_verificado(version):
+    """Bytes del archivo de la versión, comprobando que no cambió desde que se subió."""
+    almacen = almacenamiento_privado()
+    original = None
+    if almacen.exists(version.archivo.name):
+        with open(almacen.path(version.archivo.name), "rb") as f:
+            original = f.read()
+    # Se verifica la huella de los mismos bytes que se van a sellar.
+    if original is None or hashlib.sha256(original).hexdigest() != version.sha256:
         logger.critical("Integridad ALTERADA antes de firmar la versión %s", version.pk)
         raise ErrorNegocio(
             "El archivo no coincide con el registrado al subirlo y no se puede firmar. Avisa a un administrador.",
             codigo="archivo_alterado", status_code=409,
         )
+    return original
+
+
+def _zona_del_timbre(version, original, timbre):
+    try:
+        if timbre:
+            return pdf.zona_elegida(original, timbre.get("pagina"), timbre.get("x"), timbre.get("y"))
+        return pdf.zona_timbre(original, version.zona_firma)
+    except pdf.ErrorPDF as exc:
+        raise ErrorNegocio(str(exc), codigo="timbre_invalido" if timbre else "pdf_no_sellable", status_code=400 if timbre else 422) from exc
+
+
+def vista_timbre(ctx, documento):
+    """Datos para ubicar el timbre antes de firmar: tamaño de las páginas y posición por defecto."""
+    _validar_firmable(ctx.actor, documento)
+    version = documento.version_actual
+    original = _original_verificado(version)
+    try:
+        paginas = pdf.paginas(original)
+    except pdf.ErrorPDF as exc:
+        raise ErrorNegocio(str(exc), codigo="pdf_no_sellable", status_code=422) from exc
+    return {"version": version.numero, "paginas": paginas, "zona": _zona_del_timbre(version, original, None)}
+
+
+def imagen_pagina(ctx, documento, indice):
+    """PNG de una página del documento por firmar (solo para el firmante designado)."""
+    _validar_firmable(ctx.actor, documento)
+    original = _original_verificado(documento.version_actual)
+    try:
+        return pdf.imagen_pagina(original, indice)
+    except pdf.ErrorPDF as exc:
+        raise ErrorNegocio(str(exc), codigo="pagina_invalida", status_code=404) from exc
+
+
+def _firmar(ctx, doc, solicitud, almacen, escritos, timbre=None):
+    version = VersionDocumento.objects.get(pk=doc.version_actual_id)
+    original = _original_verificado(version)
 
     fecha = timezone.now()
     codigo = _codigo_verificacion()
@@ -360,11 +406,11 @@ def _firmar(ctx, doc, solicitud, almacen, escritos):
         firmante_nombre=ctx.actor.nombre_completo, firmante_correo=solicitud.correo, fecha=fecha,
         ip=ctx.ip or "", metodo=MetodoVerificacion.CODIGO_CORREO.label + " + doble factor de la sesión",
         tipo_firma=version.tipo_firma, sha256_original=version.sha256, codigo_verificacion=codigo,
-        firmante_cargo=ctx.actor.cargo, zona_firma=version.zona_firma,
+        firmante_cargo=ctx.actor.cargo,
     )
+    datos.zona_firma = _zona_del_timbre(version, original, timbre)
     try:
-        with open(ruta, "rb") as f:
-            sellado = pdf.sellar(f.read(), datos)
+        sellado = pdf.sellar(original, datos)
     except pdf.ErrorPDF as exc:
         raise ErrorNegocio(str(exc), codigo="pdf_no_sellable", status_code=422) from exc
     except Exception as exc:  # noqa: BLE001 - CU-03 A4: error técnico, se puede reintentar
@@ -384,7 +430,7 @@ def _firmar(ctx, doc, solicitud, almacen, escritos):
         metodo=MetodoVerificacion.CODIGO_CORREO, correo_verificacion=solicitud.correo, fecha=fecha, ip=ctx.ip,
         user_agent=(ctx.user_agent or "")[:500], sha256_original=version.sha256,
         sha256_sellado=datos.sha256_sellado, codigo_verificacion=codigo, comprobante=nombre_comprobante,
-        sha256_comprobante=hashlib.sha256(comprobante).hexdigest(),
+        sha256_comprobante=hashlib.sha256(comprobante).hexdigest(), zona_timbre=datos.zona_firma,
     )
     # Desde aquí la fila de la versión queda bloqueada por el trigger (RN-06).
     VersionDocumento.objects.filter(pk=version.pk).update(
@@ -395,7 +441,8 @@ def _firmar(ctx, doc, solicitud, almacen, escritos):
         ctx, acciones.DOCUMENTO_FIRMADO, doc,
         {"firma_id": firma.pk, "version": version.numero, "tipo_firma": version.tipo_firma,
          "metodo": firma.metodo, "sha256_original": firma.sha256_original,
-         "sha256_sellado": firma.sha256_sellado, "codigo_verificacion": codigo},
+         "sha256_sellado": firma.sha256_sellado, "codigo_verificacion": codigo,
+         "timbre": {**datos.zona_firma, "movido": bool(timbre)}},
     )
     doc = transicionar(ctx, doc, Estado.FIRMADO, motivo="Firma electrónica simple.", datos={"firma_id": firma.pk})
     eventos.notificar(

@@ -10,7 +10,8 @@
     "format": "oxfmt",
     "generate:importmap": "payload generate:importmap",
     "generate:types": "payload generate:types",
-    "payload": "payload"
+    "payload": "payload",
+    "tema:oscuro": "node scripts/generar-tema-oscuro.mjs"
   },
   "dependencies": {
     "@payloadcms/db-sqlite": "4.0.0-beta.11",

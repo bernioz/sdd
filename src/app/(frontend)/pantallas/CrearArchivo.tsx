@@ -168,17 +168,17 @@ export function CreateFilePage() {
 
   const nuevo = () => { setCreado(null); setId(null); setD(inicial()); setAnexos([]); setGuardadoEn(null); setVersion(v => v + 1); ir('crear') }
 
-  if (creado) return <div className="page create-file-page"><PageTitle title="Crear archivo" description="Redacta un oficio o memorándum institucional."/>
+  if (creado) return <div className="page create-file-page"><PageTitle onVolver={() => ir('documentos', { carpetaId: ruta.carpetaId })} title="Crear archivo" description="Redacta un oficio o memorándum institucional."/>
     <section className="panel upload-success-page"><span><Icon name="check" size={30}/></span><h2>Archivo creado correctamente</h2>
       <p>«{creado.titulo}» se guardó como PDF en <strong>{rutaCarpeta(carpetas.datos ?? [], creado.carpeta.id) || creado.carpeta.nombre}</strong> con estado <strong>{creado.estado_etiqueta}</strong>. {creado.resumen_flujo}</p>
       <div><Button variant="secondary" onClick={nuevo} icon="file">Crear otro</Button><Button variant="secondary" icon="folder" onClick={() => ir('documentos', { carpetaId: creado.carpeta.id })}>Ir a la carpeta</Button><Button onClick={() => abrirDocumento(creado.id)}>Ver documento</Button></div></section></div>
 
-  if (cargando) return <div className="page create-file-page"><PageTitle title="Crear archivo"/><Cargando texto="Abriendo el borrador..."/></div>
+  if (cargando) return <div className="page create-file-page"><PageTitle onVolver={() => ir('documentos', { carpetaId: ruta.carpetaId })} title="Crear archivo"/><Cargando texto="Abriendo el borrador..."/></div>
 
   const etiqueta = d.formato === 'MEMORANDUM' ? 'memorándum' : 'oficio'
   const e = errores
   return <div className="page create-file-page corporation-create-page">
-    <PageTitle title="Crear archivo" description="Redacta un oficio o memorándum institucional. Guárdalo como borrador (solo tú lo ves) o créalo para que quede en la carpeta elegida."
+    <PageTitle onVolver={() => ir('documentos', { carpetaId: ruta.carpetaId })} title="Crear archivo" description="Redacta un oficio o memorándum institucional. Guárdalo como borrador (solo tú lo ves) o créalo para que quede en la carpeta elegida."
       action={<Button variant="ghost" icon="clock" onClick={() => ir('borradores')}>Mis borradores</Button>}/>
     <form className="panel document-editor" onSubmit={crear}>
       <div className="editor-head">

@@ -52,7 +52,30 @@ class VerificacionSerializer(serializers.Serializer):
     resumen = ResumenFirmaSerializer()
 
 
+class ZonaTimbreSerializer(serializers.Serializer):
+    pagina = serializers.IntegerField(help_text="Índice de la página, desde 0.")
+    x = serializers.FloatField(help_text="Esquina inferior izquierda, en puntos PDF desde el borde izquierdo.")
+    y = serializers.FloatField(help_text="Esquina inferior izquierda, en puntos PDF desde el borde inferior.")
+    ancho = serializers.FloatField(read_only=True)
+    alto = serializers.FloatField(read_only=True)
+
+
+class PaginaPDFSerializer(serializers.Serializer):
+    ancho = serializers.FloatField()
+    alto = serializers.FloatField()
+
+
+class VistaTimbreSerializer(serializers.Serializer):
+    version = serializers.IntegerField()
+    paginas = PaginaPDFSerializer(many=True)
+    zona = ZonaTimbreSerializer(help_text="Posición por defecto del timbre.")
+
+
 class ConfirmacionSerializer(serializers.Serializer):
+    timbre = ZonaTimbreSerializer(
+        required=False, allow_null=True, default=None,
+        help_text="Posición elegida por el firmante. Si no viene, el timbre va en la posición por defecto.",
+    )
     token_confirmacion = serializers.CharField(required=False, allow_blank=True, default="")
     confirmo = serializers.BooleanField(
         required=False, default=False,

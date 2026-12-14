@@ -1,5 +1,5 @@
 import django_filters
-from django.http import FileResponse
+from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiResponse, extend_schema
@@ -32,6 +32,7 @@ from .serializers import (
     IntegridadFirmaSerializer,
     PorFirmarSerializer,
     VerificacionSerializer,
+    VistaTimbreSerializer,
 )
 
 
@@ -105,6 +106,25 @@ class IniciarFirmaView(APIView):
         )
 
 
+class VistaTimbreView(APIView):
+    @extend_schema(responses=VistaTimbreSerializer,
+                   summary="Firmar: páginas del PDF y posición por defecto del timbre (solo el firmante)")
+    def get(self, request, pk):
+        documento = _documento(request, pk, "firma_timbre")
+        return Response(VistaTimbreSerializer(services.vista_timbre(Contexto.desde_request(request), documento)).data)
+
+
+class PaginaTimbreView(APIView):
+    @extend_schema(responses={(200, "image/png"): OpenApiTypes.BINARY},
+                   summary="Firmar: imagen de una página para ubicar el timbre (solo el firmante)")
+    def get(self, request, pk, indice):
+        documento = _documento(request, pk, "firma_timbre")
+        png = services.imagen_pagina(Contexto.desde_request(request), documento, indice)
+        respuesta = HttpResponse(png, content_type="image/png")
+        respuesta["Cache-Control"] = "private, no-store"
+        return respuesta
+
+
 class VerificarCodigoView(APIView):
     @extend_schema(request=CodigoFirmaSerializer, responses=VerificacionSerializer,
                    summary="Firmar: verificar el código (CU-03 paso 4)")
@@ -124,6 +144,7 @@ class ConfirmarFirmaView(APIView):
         firma = services.confirmar_firma(
             Contexto.desde_request(request), solicitud_id,
             entrada.validated_data["token_confirmacion"], entrada.validated_data["confirmo"],
+            timbre=entrada.validated_data["timbre"],
         )
         return Response(FirmaSerializer(firma).data, status=status.HTTP_201_CREATED)
 

@@ -2,8 +2,9 @@
 PDF sellado y comprobante de la FES (HU-27, HU-28).
 
 - Leyenda de firma en el pie de CADA página (una línea, sin tapar el pie del oficio).
-- Timbre de firma sobre el nombre del firmante, solo si la versión trae `zona_firma`
-  (PDFs generados con «Crear archivo»; en un PDF subido no se sabe dónde va la firma).
+- Timbre de firma: por defecto sobre el nombre del firmante (PDFs de «Crear archivo», que
+  anotan `zona_firma`) o abajo a la derecha de la última página (PDFs subidos). El firmante
+  puede moverlo antes de firmar (S-147).
 - Sin página de firma al final (decisión del usuario, 14/12/2026): la evidencia
   completa va en el comprobante, un PDF aparte.
 
@@ -12,6 +13,7 @@ como una capa encima (pikepdf).
 """
 
 import io
+import math
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -27,6 +29,14 @@ NOTA_LEGAL = (
     "Firma electrónica simple (Ley 19.799). La integridad se verifica comparando la huella SHA-256 "
     "del archivo con la registrada al firmar."
 )
+
+
+# Tamaño del recuadro del timbre (incluye 2 mm de aire bajo el sello).
+ANCHO_TIMBRE = 82 * mm
+ALTO_TIMBRE = 27 * mm
+# Posición por defecto en PDFs subidos: última página, abajo a la derecha, sobre la leyenda.
+MARGEN_DERECHO_TIMBRE = 18 * mm
+ALTURA_TIMBRE_POR_DEFECTO = 16 * mm
 
 
 class ErrorPDF(Exception):
@@ -194,38 +204,47 @@ def _capa(ancho, alto, datos, zona=None):
     return salida.getvalue()
 
 
+def _caja(pagina):
+    """Área en la que se dibuja la capa (la misma que usa `sellar`)."""
+    return pikepdf.Rectangle(pagina.trimbox if "/TrimBox" in pagina.obj else pagina.mediabox)
+
+
 def _zona_valida(zona, pdf):
-    """La zona viene de la BD (la anota el generador del oficio); igual se valida antes de dibujar."""
+    """Valida página y límites de una zona (de la BD o elegida por el firmante) antes de dibujar."""
     try:
         pagina = int(zona["pagina"])
         x, y, ancho, alto = (float(zona[k]) for k in ("x", "y", "ancho", "alto"))
     except (TypeError, KeyError, ValueError):
         return None
-    if not 0 <= pagina < len(pdf.pages):
+    if not all(map(math.isfinite, (x, y, ancho, alto))) or not 0 <= pagina < len(pdf.pages):
         return None
-    caja = pikepdf.Rectangle(pdf.pages[pagina].mediabox)
-    if ancho <= 0 or alto <= 0 or x < 0 or y < 0 or x + ancho > caja.width or y + alto > caja.height:
+    caja = _caja(pdf.pages[pagina])
+    tolerancia = 0.5  # redondeos del navegador
+    if ancho <= 0 or alto <= 0 or x < -tolerancia or y < -tolerancia             or x + ancho > caja.width + tolerancia or y + alto > caja.height + tolerancia:
         return None
-    return {"pagina": pagina, "x": x, "y": y, "ancho": ancho, "alto": alto}
+    return {"pagina": pagina, "x": max(0.0, x), "y": max(0.0, y), "ancho": ancho, "alto": alto}
 
 
-# ----------------------------------------------------------------- públicas --
-def sellar(original: bytes, datos: DatosFirma) -> bytes:
-    """Devuelve el PDF sellado: leyenda en cada página + timbre sobre la firma (si hay zona)."""
+def _abrir(original):
     try:
-        pdf = pikepdf.open(io.BytesIO(original))
+        return pikepdf.open(io.BytesIO(original))
     except pikepdf.PasswordError as exc:
         raise ErrorPDF("El PDF está protegido con contraseña y no se puede sellar.") from exc
     except pikepdf.PdfError as exc:
         raise ErrorPDF("El PDF está dañado y no se puede sellar.") from exc
 
+
+# ----------------------------------------------------------------- públicas --
+def sellar(original: bytes, datos: DatosFirma) -> bytes:
+    """Devuelve el PDF sellado: leyenda en cada página + timbre sobre la firma (si hay zona)."""
+    pdf = _abrir(original)
     with pdf:
         if len(pdf.pages) == 0:
             raise ErrorPDF("El PDF no tiene páginas.")
         zona = _zona_valida(datos.zona_firma, pdf) if datos.zona_firma else None
         capas = {}
         for indice, pagina in enumerate(pdf.pages):
-            caja = pikepdf.Rectangle(pagina.trimbox if "/TrimBox" in pagina.obj else pagina.mediabox)
+            caja = _caja(pagina)
             con_timbre = zona is not None and zona["pagina"] == indice
             clave = (round(caja.width, 2), round(caja.height, 2), con_timbre)
             if clave not in capas:
@@ -239,6 +258,75 @@ def sellar(original: bytes, datos: DatosFirma) -> bytes:
         for capa in capas.values():
             capa.close()
     return salida.getvalue()
+
+
+def paginas(original: bytes) -> list[dict]:
+    """Tamaño (en puntos) de cada página, para la vista previa del timbre."""
+    pdf = _abrir(original)
+    with pdf:
+        return [{"ancho": float(_caja(p).width), "alto": float(_caja(p).height)} for p in pdf.pages]
+
+
+def zona_timbre(original: bytes, zona_version=None) -> dict:
+    """
+    Posición por defecto del timbre (recuadro de ANCHO_TIMBRE × ALTO_TIMBRE):
+    - si la versión trae `zona_firma` válida (oficio de «Crear archivo»): centrado sobre el nombre;
+    - si no: última página, abajo a la derecha, sobre la leyenda.
+    """
+    pdf = _abrir(original)
+    with pdf:
+        if len(pdf.pages) == 0:
+            raise ErrorPDF("El PDF no tiene páginas.")
+        zona = _zona_valida(zona_version, pdf) if zona_version else None
+        if zona:
+            ancho = min(ANCHO_TIMBRE, zona["ancho"])
+            return {"pagina": zona["pagina"], "x": zona["x"] + (zona["ancho"] - ancho) / 2, "y": zona["y"],
+                    "ancho": ancho, "alto": zona["alto"]}
+        indice = len(pdf.pages) - 1
+        caja = _caja(pdf.pages[indice])
+        ancho, alto = min(ANCHO_TIMBRE, float(caja.width)), min(ALTO_TIMBRE, float(caja.height))
+        x = max(0.0, float(caja.width) - MARGEN_DERECHO_TIMBRE - ancho)
+        y = min(ALTURA_TIMBRE_POR_DEFECTO, max(0.0, float(caja.height) - alto))
+        return {"pagina": indice, "x": x, "y": y, "ancho": ancho, "alto": alto}
+
+
+def zona_elegida(original: bytes, pagina, x, y) -> dict:
+    """Zona del timbre movido por el firmante (esquina inferior izquierda, en puntos). Error si no cabe."""
+    pdf = _abrir(original)
+    with pdf:
+        try:
+            caja = _caja(pdf.pages[int(pagina)]) if 0 <= int(pagina) < len(pdf.pages) else None
+        except (TypeError, ValueError):
+            caja = None
+        if caja is None:
+            raise ErrorPDF("La página elegida para el timbre no existe.")
+        zona = {"pagina": int(pagina), "x": x, "y": y,
+                "ancho": min(ANCHO_TIMBRE, float(caja.width)), "alto": min(ALTO_TIMBRE, float(caja.height))}
+        valida = _zona_valida(zona, pdf)
+        if valida is None:
+            raise ErrorPDF("El timbre queda fuera de la página. Muévelo dentro de la hoja.")
+        return valida
+
+
+def imagen_pagina(original: bytes, indice: int, ancho_px: int = 900) -> bytes:
+    """PNG de una página, para ubicar el timbre en la vista previa."""
+    import pypdfium2 as pdfium  # solo se carga al pedir una vista previa
+
+    try:
+        documento = pdfium.PdfDocument(original)
+    except pdfium.PdfiumError as exc:
+        raise ErrorPDF("No se pudo abrir el PDF para la vista previa.") from exc
+    try:
+        if not 0 <= indice < len(documento):
+            raise ErrorPDF("La página no existe.")
+        pagina = documento[indice]
+        escala = ancho_px / pagina.get_width()
+        imagen = pagina.render(scale=escala).to_pil()
+        salida = io.BytesIO()
+        imagen.save(salida, format="PNG", optimize=True)
+        return salida.getvalue()
+    finally:
+        documento.close()
 
 
 def comprobante(datos: DatosFirma) -> bytes:
