@@ -218,7 +218,7 @@ def test_firmado_no_se_edita_pero_se_puede_mover(admin, cliente, subir, firmar, 
     assert EventoAuditoria.objects.filter(accion=acciones.DOCUMENTO_MOVIDO).exists()
 
 
-# ----------------------------------------------------- papelera y favoritos (HU-13)
+# --------------------------------------------------------------- papelera (HU-13)
 def test_papelera_y_restaurar(admin, cliente, subir):
     documento = subir("libre")
     c = cliente(admin)
@@ -246,15 +246,12 @@ def test_no_se_envia_a_papelera_un_documento_en_curso(admin, cliente, subir):
     assert r.status_code == 409 and r.data["codigo"] == "documento_en_curso"
 
 
-def test_favoritos(usuario, cliente, subir, carpeta, dar_permiso):
+def test_favoritos_ya_no_existen(usuario, cliente, subir, carpeta, dar_permiso):
     dar_permiso(usuario, carpeta, "LECTURA")
-    uno, dos = subir("libre"), subir("libre")
+    doc = subir("libre")
     c = cliente(usuario)
-    assert c.post(f"{URL}{uno.pk}/favorito/").status_code == 204
-    r = c.get(URL, {"favoritos": "true"})
-    assert [d["id"] for d in r.data["results"]] == [uno.pk] and r.data["results"][0]["es_favorito"] is True
-    assert c.delete(f"{URL}{uno.pk}/favorito/").status_code == 204
-    assert c.get(URL, {"favoritos": "true"}).data["count"] == 0
+    assert c.post(f"{URL}{doc.pk}/favorito/").status_code == 404
+    assert "es_favorito" not in c.get(f"{URL}{doc.pk}/").data
 
 
 # ----------------------------------------------------------- detalle y actividad

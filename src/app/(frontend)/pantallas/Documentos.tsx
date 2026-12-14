@@ -65,7 +65,7 @@ function ModalCarpeta({ carpeta, padre, onClose, onListo }: { carpeta?: Carpeta;
   </Modal>
 }
 
-export type Modo = 'explorar' | 'favoritos' | 'papelera'
+export type Modo = 'explorar' | 'papelera'
 
 export function Documentos({ modo = 'explorar' }: { modo?: Modo }) {
   const { usuario, ruta, abrirDocumento, ir, avisar } = useApp()
@@ -91,7 +91,7 @@ export function Documentos({ modo = 'explorar' }: { modo?: Modo }) {
       buscar: texto || undefined, ...consultaFiltros(filtros),
       // Con texto, por defecto se ordena por relevancia.
       orden: orden || (texto ? undefined : '-fecha_actualizacion'), pagina, por_pagina: POR_PAGINA,
-      favoritos: modo === 'favoritos' ? true : undefined, papelera: modo === 'papelera' ? true : undefined,
+      papelera: modo === 'papelera' ? true : undefined,
     },
   }), [carpetaId, texto, JSON.stringify(filtros), orden, pagina, modo])
   const buscando = !!texto || hayFiltros(filtros)
@@ -107,15 +107,14 @@ export function Documentos({ modo = 'explorar' }: { modo?: Modo }) {
   const alternar = (id: number) => setAbiertas(a => { const n = new Set(a); n.has(id) ? n.delete(id) : n.add(id); return n })
   const marcar = (id: number) => setSeleccion(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id])
 
-  const masivo = async (tipo: 'papelera' | 'restaurar' | 'favorito') => {
+  const masivo = async (tipo: 'papelera' | 'restaurar') => {
     const ok = await accion.ejecutar(async () => {
       for (const id of seleccion) {
         if (tipo === 'papelera') await api(`/documentos/${id}/papelera/`, { method: 'POST', json: {} })
         if (tipo === 'restaurar') await api(`/documentos/${id}/restaurar/`, { method: 'POST' })
-        if (tipo === 'favorito') await api(`/documentos/${id}/favorito/`, { method: 'POST' })
       }
     })
-    if (ok) avisar(tipo === 'papelera' ? 'Enviado a la papelera.' : tipo === 'restaurar' ? 'Documentos restaurados.' : 'Añadido a favoritos.')
+    if (ok) avisar(tipo === 'papelera' ? 'Enviado a la papelera.' : 'Documentos restaurados.')
     setSeleccion([])
     lista.recargar()
   }
@@ -128,7 +127,6 @@ export function Documentos({ modo = 'explorar' }: { modo?: Modo }) {
 
   const titulos: Record<Modo, [string, string]> = {
     explorar: ['Documentos', 'Explora las carpetas o busca por título, etiquetas y nombre del archivo (entiende plurales y no distingue tildes).'],
-    favoritos: ['Favoritos', 'Los documentos que marcaste con estrella.'],
     papelera: ['Papelera', 'Documentos enviados a la papelera. Puedes restaurarlos.'],
   }
 
@@ -144,7 +142,6 @@ export function Documentos({ modo = 'explorar' }: { modo?: Modo }) {
     </div>
     {seleccion.length > 0 ? <div className="bulkbar"><strong>{seleccion.length} seleccionado{seleccion.length > 1 ? 's' : ''}</strong><span/>
       {modo === 'papelera' ? <Button variant="ghost" icon="refresh" onClick={() => masivo('restaurar')} disabled={accion.ocupado}>Restaurar</Button> : <>
-        {modo !== 'favoritos' && <Button variant="ghost" icon="star" onClick={() => masivo('favorito')} disabled={accion.ocupado}>Favorito</Button>}
         <Button variant="ghost" icon="trash" onClick={() => masivo('papelera')} disabled={accion.ocupado}>Enviar a papelera</Button></>}
       <button onClick={() => setSeleccion([])} aria-label="Cancelar selección"><Icon name="close"/></button></div> :
       <div className="file-toolbar">
@@ -156,19 +153,19 @@ export function Documentos({ modo = 'explorar' }: { modo?: Modo }) {
     <Alerta onClose={() => accion.setError('')}>{accion.error}</Alerta>
     {lista.cargando ? <Cargando/> : lista.error ? <Alerta>{lista.error}</Alerta> : filas.length === 0 ?
       buscando ? <EmptyState icon="search" title="No encontramos resultados" text={lista.datos?.sugerencias?.join(' ') || 'Prueba con otras palabras, quita algún filtro o elige otra carpeta.'} action="Limpiar búsqueda" onAction={limpiarBusqueda}/> :
-      <EmptyState icon={modo === 'papelera' ? 'trash' : modo === 'favoritos' ? 'star' : 'file'} title={modo === 'papelera' ? 'La papelera está vacía' : modo === 'favoritos' ? 'Aún no tienes favoritos' : 'No hay documentos aquí'} text={modo === 'explorar' ? 'Sube un documento o elige otra carpeta.' : 'Marca documentos con la estrella desde su detalle.'} action={modo === 'explorar' ? 'Subir documento' : undefined} onAction={() => ir('subir', { carpetaId })}/> :
+      <EmptyState icon={modo === 'papelera' ? 'trash' : 'file'} title={modo === 'papelera' ? 'La papelera está vacía' : 'No hay documentos aquí'} text={modo === 'explorar' ? 'Sube un documento o elige otra carpeta.' : 'Los documentos que envíes a la papelera aparecerán aquí.'} action={modo === 'explorar' ? 'Subir documento' : undefined} onAction={() => ir('subir', { carpetaId })}/> :
       !grid ? <div className="doc-table">
         <div className="table-row table-head"><input type="checkbox" aria-label="Seleccionar todos" checked={seleccion.length === filas.length} onChange={() => setSeleccion(seleccion.length === filas.length ? [] : filas.map(d => d.id))}/><span>Nombre</span><span>Tipo</span><span>Estado</span><span>Propietario</span><span>Última modificación</span><span>Tamaño</span><i/></div>
         {filas.map(d => <div className={`table-row ${seleccion.includes(d.id) ? 'selected' : ''}`} key={d.id}>
           <input type="checkbox" checked={seleccion.includes(d.id)} onChange={() => marcar(d.id)} aria-label={`Seleccionar ${d.titulo}`}/>
-          <button className="table-name" onClick={() => abrirDocumento(d.id)}><FileMark type={d.tipo} color={colorTipo(d.tipo)}/><span><strong>{d.resaltado ? <span dangerouslySetInnerHTML={{ __html: d.resaltado }}/> : d.titulo}{d.firmado && <Icon name="lock" size={12} className="signed-lock"/>}{d.visibilidad === 'RESTRINGIDO' && <em className="sdd-restringido" title="Restringido">Restringido</em>}</strong><small>{d.carpeta.nombre} · {d.categoria.nombre}{d.etiquetas.length > 0 && ` · ${d.etiquetas.join(', ')}`}{d.fecha_vencimiento && ` · vence el ${fecha(d.fecha_vencimiento)}`}{d.es_favorito ? ' · ★' : ''}</small></span></button>
+          <button className="table-name" onClick={() => abrirDocumento(d.id)}><FileMark type={d.tipo} color={colorTipo(d.tipo)}/><span><strong>{d.resaltado ? <span dangerouslySetInnerHTML={{ __html: d.resaltado }}/> : d.titulo}{d.firmado && <Icon name="lock" size={12} className="signed-lock"/>}{d.visibilidad === 'RESTRINGIDO' && <em className="sdd-restringido" title="Restringido">Restringido</em>}</strong><small>{d.carpeta.nombre} · {d.categoria.nombre}{d.etiquetas.length > 0 && ` · ${d.etiquetas.join(', ')}`}{d.fecha_vencimiento && ` · vence el ${fecha(d.fecha_vencimiento)}`}</small></span></button>
           <span>{d.tipo.toUpperCase()}</span><Status>{d.estado}</Status><span className="table-owner"><Avatar nombre={d.propietario.nombre_completo} id={d.propietario.id}/>{d.propietario.nombre_completo}</span><span>{fecha(d.fecha_actualizacion)}</span><span>{tamano(d.tamano)}</span><button title="Abrir" onClick={() => abrirDocumento(d.id)}><Icon name="chevron"/></button>
         </div>)}
       </div> : <div className="doc-grid">{filas.map(d => <button key={d.id} onClick={() => abrirDocumento(d.id)}><div className="grid-preview"><FileMark type={d.tipo} color={colorTipo(d.tipo)} large/>{d.firmado && <span className="grid-signed-lock" title="Los documentos firmados no se pueden modificar"><Icon name="lock" size={13}/></span>}</div><strong>{d.titulo}</strong><div><Status>{d.estado}</Status><small>{tamano(d.tamano)}</small></div></button>)}</div>}
     <Paginacion pagina={pagina} total={lista.datos?.count ?? 0} porPagina={POR_PAGINA} onCambio={setPagina}/>
   </section>
 
-  const pestanas = <div className="admin-tabs sdd-doc-tabs">{([['explorar', 'documentos', 'Todos'], ['favoritos', 'favoritos', 'Favoritos'], ['borradores', 'borradores', 'Mis borradores'], ['papelera', 'papelera', 'Papelera']] as const).map(([m, pantalla, t]) => <button key={m} className={modo === m ? 'active' : ''} onClick={() => ir(pantalla)}>{t}</button>)}</div>
+  const pestanas = <div className="admin-tabs sdd-doc-tabs">{([['explorar', 'documentos', 'Todos'], ['borradores', 'borradores', 'Mis borradores'], ['papelera', 'papelera', 'Papelera']] as const).map(([m, pantalla, t]) => <button key={m} className={modo === m ? 'active' : ''} onClick={() => ir(pantalla)}>{t}</button>)}</div>
 
   if (modo !== 'explorar') return <div className="page document-page"><PageTitle title="Documentos" description={titulos[modo][1]}/>{pestanas}{tabla}</div>
 

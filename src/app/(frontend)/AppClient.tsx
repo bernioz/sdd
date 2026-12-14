@@ -140,7 +140,7 @@ function BarraSuperior({ onPassword }: { onPassword: () => void }) {
   ]
   const totalPendientes = firmante ? panel?.por_firmar ?? 0 : 0
   const documentos: Opcion[] = [
-    { etiqueta: 'Explorar y buscar', icono: 'folder', accion: () => ir('documentos'), activa: ['documentos', 'favoritos', 'papelera', 'detalle'].includes(s) && ruta.seccion !== 'nueva-carpeta' },
+    { etiqueta: 'Explorar y buscar', icono: 'folder', accion: () => ir('documentos'), activa: ['documentos', 'papelera', 'detalle'].includes(s) && ruta.seccion !== 'nueva-carpeta' },
     { etiqueta: 'Subir archivo', icono: 'upload', accion: () => ir('subir'), activa: s === 'subir', separar: true },
     { etiqueta: 'Crear archivo', icono: 'file', accion: () => ir('crear'), activa: s === 'crear' && !ruta.borradorId },
     { etiqueta: 'Mis borradores', icono: 'clock', accion: () => ir('borradores'), activa: s === 'borradores' || (s === 'crear' && !!ruta.borradorId) },
@@ -159,7 +159,7 @@ function BarraSuperior({ onPassword }: { onPassword: () => void }) {
       </button>
       <nav className="topnav-links" aria-label="Principal">
         <button className={`topnav-link ${s === 'inicio' ? 'on' : ''}`} onClick={() => ir('inicio')}>Inicio</button>
-        <MenuNav etiqueta="Documentos" activa={['documentos', 'favoritos', 'papelera', 'detalle', 'subir', 'crear', 'borradores'].includes(s)} opciones={documentos}/>
+        <MenuNav etiqueta="Documentos" activa={['documentos', 'papelera', 'detalle', 'subir', 'crear', 'borradores'].includes(s)} opciones={documentos}/>
         <MenuNav etiqueta="Pendientes" activa={['aprobaciones', 'por-firmar', 'solicitudes'].includes(s)} contador={totalPendientes} opciones={pendientes}/>
         {usuario.rol === 'FIRMANTE_FEA' && <button className={`topnav-link ${s === 'directorio' ? 'on' : ''}`} onClick={() => ir('directorio')}>Usuarios</button>}
         {esAdmin(usuario) && <MenuNav etiqueta="Administración" activa={s === 'administracion' || s === 'actividad'} opciones={admin}/>}
@@ -180,7 +180,6 @@ function Pantalla({ ruta }: { ruta: Ruta }) {
     case 'inicio': return <Inicio/>
     // La búsqueda vive dentro de Documentos: una búsqueda nueva desde la barra superior reinicia la pantalla.
     case 'documentos': return <Documentos key={`explorar-${ruta.texto ?? ''}-${ruta.seccion ?? ''}`} modo="explorar"/>
-    case 'favoritos': return <Documentos key="favoritos" modo="favoritos"/>
     case 'papelera': return <Documentos key="papelera" modo="papelera"/>
     case 'subir': return <Subir/>
     case 'crear': return <CreateFilePage key={ruta.borradorId ?? 'nuevo'}/>

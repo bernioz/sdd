@@ -28,7 +28,7 @@ from .constantes import (
     Visibilidad,
 )
 from .estados import aplicar_flujo, transicionar
-from .models import Documento, Favorito, VersionDocumento
+from .models import Documento, VersionDocumento
 from .validacion import PREVISUALIZABLES, sha256_de_ruta, validar_archivo
 
 logger = logging.getLogger(__name__)
@@ -335,16 +335,6 @@ def restaurar_documento(ctx, documento):
         doc.save()
         registrar_evento(ctx, acciones.DOCUMENTO_RESTAURADO, doc)
     return doc
-
-
-# -------------------------------------------------------------- favoritos --
-def marcar_favorito(usuario, documento, favorito=True):
-    exigir_acceso(usuario, documento, NivelAcceso.LECTURA)
-    if favorito:
-        Favorito.objects.get_or_create(usuario=usuario, documento=documento)
-    else:
-        Favorito.objects.filter(usuario=usuario, documento=documento).delete()
-    return favorito
 
 
 # ------------------------------------------------------- descarga e integridad --

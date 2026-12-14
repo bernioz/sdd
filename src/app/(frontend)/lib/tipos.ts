@@ -54,7 +54,7 @@ export type DocumentoLista = {
   id: number; titulo: string; resaltado?: string | null; tipo: string; estado: Estado; estado_etiqueta: string
   propietario: UsuarioResumen; fecha_actualizacion: string; fecha_creacion: string; tamano: number; numero_version: number
   firmado: boolean; tipo_firma: TipoFirma; categoria: { id: number; nombre: string }; carpeta: { id: number; nombre: string }
-  etiquetas: string[]; fecha_vencimiento: string | null; visibilidad: Visibilidad; es_favorito: boolean; en_papelera: boolean
+  etiquetas: string[]; fecha_vencimiento: string | null; visibilidad: Visibilidad; en_papelera: boolean
 }
 export type Version = {
   id: number; numero: number; nombre_original: string; extension: string; tipo_mime: string; tamano: number; sha256: string

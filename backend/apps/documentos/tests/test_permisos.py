@@ -31,7 +31,6 @@ ACCIONES = [
     ("get", "versiones/1/vista-previa/", None, (404, 200, 200)),
     ("get", "versiones/1/integridad/", None, (404, 200, 200)),
     ("get", "actividad/", None, (404, 200, 200)),
-    ("post", "favorito/", None, (404, 204, 204)),
     ("patch", "", {"titulo": "Otro"}, (404, 403, 200)),
     ("post", "versiones/", "archivo", (404, 403, 201)),
     ("post", "papelera/", {}, (404, 403, 200)),

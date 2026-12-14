@@ -7,7 +7,7 @@ el flujo tiene aprobación, de cualquier versión) y los administradores. La
 matriz de la carpeta NO lo habilita para nadie más (supuestos S-70, S-71).
 
 - Sin acceso → 404 (no se revela que el documento existe).
-- Solo lectura → ver, descargar, ver versiones y actividad, marcar favorito.
+- Solo lectura → ver, descargar, ver versiones y actividad.
 - Edición → además subir, nuevas versiones, editar metadatos, papelera.
 - Documentos en papelera: solo quienes tienen Edición en la carpeta.
 

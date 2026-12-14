@@ -82,7 +82,6 @@ class DocumentoListaSerializer(serializers.ModelSerializer):
     propietario = UsuarioResumenSerializer(source="autor", read_only=True)
     categoria = serializers.SerializerMethodField()
     carpeta = serializers.SerializerMethodField()
-    es_favorito = serializers.SerializerMethodField()
     resaltado = serializers.SerializerMethodField(
         help_text="Título con las coincidencias de la búsqueda en <mark> (HTML ya escapado)."
     )
@@ -92,7 +91,7 @@ class DocumentoListaSerializer(serializers.ModelSerializer):
         fields = [
             "id", "titulo", "resaltado", "tipo", "estado", "estado_etiqueta", "propietario", "fecha_actualizacion",
             "fecha_creacion", "tamano", "numero_version", "firmado", "tipo_firma", "categoria", "carpeta",
-            "etiquetas", "fecha_vencimiento", "visibilidad", "es_favorito", "en_papelera",
+            "etiquetas", "fecha_vencimiento", "visibilidad", "en_papelera",
         ]
         read_only_fields = fields
 
@@ -101,10 +100,6 @@ class DocumentoListaSerializer(serializers.ModelSerializer):
 
     def get_carpeta(self, obj) -> dict:
         return {"id": obj.carpeta_id, "nombre": obj.carpeta.nombre}
-
-    def get_es_favorito(self, obj) -> bool:
-        favoritos = self.context.get("favoritos")
-        return obj.pk in favoritos if favoritos is not None else False
 
     def get_resaltado(self, obj) -> str | None:
         resaltador = self.context.get("resaltar")

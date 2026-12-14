@@ -17,7 +17,7 @@ from apps.core.contexto import Contexto
 from . import busqueda, services
 from .acceso import auditar_acceso_admin, documentos_visibles, exigir_acceso
 from .filters import DocumentoFilter
-from .models import Documento, Favorito, VersionDocumento
+from .models import Documento, VersionDocumento
 from .serializers import (
     ActividadSerializer,
     DocumentoActualizarSerializer,
@@ -104,10 +104,6 @@ class DocumentoViewSet(
     def get_serializer_context(self):
         contexto = super().get_serializer_context()
         contexto["resolutor"] = getattr(self, "resolutor", None)
-        if getattr(self, "resolutor", None) is not None and self.request.user.is_authenticated:
-            contexto["favoritos"] = set(
-                Favorito.objects.filter(usuario=self.request.user).values_list("documento_id", flat=True)
-            )
         texto = busqueda.limpiar(self.request.query_params.get("buscar"))
         if texto:
             contexto["resaltar"] = lambda documento: busqueda.resaltar_titulo(documento, texto)
@@ -223,7 +219,7 @@ class DocumentoViewSet(
         resultado = services.verificar_integridad(self.ctx, documento, self._version(documento, int(numero)))
         return Response(IntegridadSerializer(resultado).data)
 
-    # ------------------------------------------------------ papelera/favoritos --
+    # --------------------------------------------------------------- papelera --
     @extend_schema(request=MotivoSerializer, responses=DocumentoDetalleSerializer, summary="Enviar a la papelera")
     @action(detail=True, methods=["post"])
     def papelera(self, request, pk=None):
@@ -237,12 +233,6 @@ class DocumentoViewSet(
     def restaurar(self, request, pk=None):
         documento = services.restaurar_documento(self.ctx, self.get_object())
         return self._detalle(documento)
-
-    @extend_schema(request=None, responses={204: None}, summary="Marcar (POST) o desmarcar (DELETE) favorito")
-    @action(detail=True, methods=["post", "delete"])
-    def favorito(self, request, pk=None):
-        services.marcar_favorito(request.user, self.get_object(), favorito=request.method == "POST")
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @extend_schema(responses=ActividadSerializer(many=True), summary="Actividad del documento (HU-11)")
     @action(detail=True, methods=["get"])

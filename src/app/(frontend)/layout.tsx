@@ -8,12 +8,13 @@ import {
 } from "@/lib/make-site-settings"
 import "./styles.css"
 
-const defaultTitle = "figma-make-app"
+const defaultTitle = "Gestión Documental · Corporación Municipal de San Miguel"
 const title = makeSiteSettings.title ?? defaultTitle
 const description =
   makeSiteSettings.description ??
   "Sistema de gestión documental"
-const favicon = makeSiteSettings.icons?.icon ?? "/favicon.svg"
+// Escudo de la Corporación Municipal de San Miguel (generado desde public/escudo-san-miguel.png).
+const favicon = makeSiteSettings.icons?.icon ?? "/favicon.png"
 const socialImage = makeSiteSettings.openGraph?.image
 const googleAnalyticsId = sanitizeHtmlAttribute(
   makeSiteSettings.analytics?.googleAnalyticsId,
@@ -29,7 +30,9 @@ export const metadata: Metadata = {
     makeSiteSettings.robots?.index === false
       ? { follow: false, index: false }
       : undefined,
-  icons: favicon ? { icon: favicon } : undefined,
+  icons: favicon
+    ? { icon: [{ url: favicon, type: "image/png" }, { url: "/favicon.ico", sizes: "any" }], apple: "/apple-touch-icon.png" }
+    : undefined,
   openGraph: {
     title,
     description,

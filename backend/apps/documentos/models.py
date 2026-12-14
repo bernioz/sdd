@@ -98,15 +98,6 @@ class Documento(models.Model):
         self._transicion_autorizada = False
 
 
-class Favorito(models.Model):
-    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="favoritos")
-    documento = models.ForeignKey(Documento, on_delete=models.CASCADE, related_name="favoritos")
-    fecha = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        constraints = [models.UniqueConstraint(fields=["usuario", "documento"], name="favorito_unico")]
-
-
 # --------------------------------------------------------------------------- #
 # Versiones
 # --------------------------------------------------------------------------- #

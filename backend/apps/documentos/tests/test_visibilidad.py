@@ -61,7 +61,7 @@ def test_listado_busqueda_y_contadores(restringido, extrano, cliente, carpeta):
     [
         ("get", ""), ("get", "versiones/"), ("get", "descargar/"), ("get", "versiones/1/descargar/"),
         ("get", "versiones/1/vista-previa/"), ("get", "versiones/1/integridad/"), ("get", "actividad/"),
-        ("get", "aprobaciones/"), ("post", "favorito/"), ("patch", ""), ("post", "papelera/"),
+        ("get", "aprobaciones/"), ("patch", ""), ("post", "papelera/"),
         ("post", "solicitudes-cambio-flujo/"), ("post", "decision/"),
     ],
 )

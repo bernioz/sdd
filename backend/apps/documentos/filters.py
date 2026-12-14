@@ -1,5 +1,4 @@
 import django_filters
-from django.db.models import Q
 
 from apps.carpetas.models import Carpeta
 from apps.flujos.models import TipoFirma
@@ -39,7 +38,6 @@ class DocumentoFilter(django_filters.FilterSet):
     modificado_hasta = django_filters.DateFilter(field_name="fecha_actualizacion", lookup_expr="date__lte")
     vence_desde = django_filters.DateFilter(field_name="fecha_vencimiento", lookup_expr="gte")
     vence_hasta = django_filters.DateFilter(field_name="fecha_vencimiento", lookup_expr="lte")
-    favoritos = django_filters.BooleanFilter(method="filtrar_favoritos")
     por_vencer = django_filters.BooleanFilter(
         method="filtrar_por_vencer",
         help_text="Vigentes o firmados que vencen en los próximos DOCUMENTOS_DIAS_POR_VENCER días (HU-35).",
@@ -75,8 +73,3 @@ class DocumentoFilter(django_filters.FilterSet):
         from .vencimientos import q_por_vencer
 
         return qs.filter(q_por_vencer()) if value else qs.exclude(q_por_vencer())
-
-    def filtrar_favoritos(self, qs, name, value):
-        usuario = self.request.user
-        filtro = Q(favoritos__usuario=usuario)
-        return qs.filter(filtro) if value else qs.exclude(filtro)

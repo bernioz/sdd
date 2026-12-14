@@ -126,7 +126,6 @@ La lógica de negocio vive en `services.py` (y en `acceso.py` / `autenticacion.p
 | GET, POST (multipart) | `/documentos/{id}/versiones/` | Lectura / Edición (nueva versión) |
 | GET | `/documentos/{id}/descargar/`, `/documentos/{id}/versiones/{n}/descargar/`, `.../vista-previa/`, `.../integridad/` | Lectura |
 | POST | `/documentos/{id}/papelera/`, `/documentos/{id}/restaurar/` | Edición |
-| POST, DELETE | `/documentos/{id}/favorito/` | Lectura |
 | GET | `/documentos/{id}/actividad/` | Lectura |
 | GET | `/categorias/{id}/historial/` | administrador (HU-15) |
 | GET | `/firmantes-disponibles/` | todos: opciones de «Enviar a firmar a» (FES), sin el propio usuario |
@@ -154,7 +153,7 @@ Visibilidad: un documento `RESTRINGIDO` solo lo ven su autor, su firmante, su ap
 
 Botones de firma: el detalle del documento trae `acciones_firma.fes` y `acciones_firma.fea` con `visible`, `habilitado`, `codigo` y `motivo`.
 
-Filtros de `/documentos/`: `carpeta` (+ `incluir_subcarpetas`), `categoria`, `autor`, `estado` (repetible), `tipo` (repetible: pdf, docx, ...), `etiquetas` (separadas por coma), `firma` (firmado / pendiente / no_requiere), `tipo_firma`, `visibilidad`, `creado_desde/hasta`, `modificado_desde/hasta`, `vence_desde/hasta`, `por_vencer`, `favoritos`. Orden: `titulo`, `fecha_creacion`, `fecha_actualizacion`, `estado`, `tamano`, `tipo`, `propietario`, `fecha_vencimiento` (con `-` para descendente).
+Filtros de `/documentos/`: `carpeta` (+ `incluir_subcarpetas`), `categoria`, `autor`, `estado` (repetible), `tipo` (repetible: pdf, docx, ...), `etiquetas` (separadas por coma), `firma` (firmado / pendiente / no_requiere), `tipo_firma`, `visibilidad`, `creado_desde/hasta`, `modificado_desde/hasta`, `vence_desde/hasta`, `por_vencer`. Orden: `titulo`, `fecha_creacion`, `fecha_actualizacion`, `estado`, `tamano`, `tipo`, `propietario`, `fecha_vencimiento` (con `-` para descendente).
 
 ## Búsqueda (`buscar`)
 

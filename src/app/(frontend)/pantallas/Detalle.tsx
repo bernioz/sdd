@@ -251,10 +251,6 @@ export function Detalle() {
   const d = doc.datos
   const actualizar = (nuevo: DocumentoDetalle, texto: string) => { doc.setDatos(nuevo); setModal(null); avisar(texto); refrescarPanel() }
 
-  const favorito = async () => {
-    const ok = await accionDoc.ejecutar(() => api(`/documentos/${d.id}/favorito/`, { method: d.es_favorito ? 'DELETE' : 'POST' }))
-    if (ok) doc.setDatos({ ...d, es_favorito: !d.es_favorito })
-  }
   const papelera = async () => {
     if (!d.en_papelera && !window.confirm(`¿Enviar «${d.titulo}» a la papelera?`)) return
     let nuevo: DocumentoDetalle | null = null
@@ -270,7 +266,7 @@ export function Detalle() {
       <div className="detail-doc-title"><FileMark type={d.tipo} color={colorTipo(d.tipo)}/><div><h1>{d.titulo} {d.firmado && <Icon name="lock" size={14}/>}</h1><span>Versión {d.numero_version} · {d.firmado ? `Firmado ${haceCuanto(d.fecha_estado)}` : `Modificado ${haceCuanto(d.fecha_actualizacion)}`}{d.en_papelera ? ' · En la papelera' : ''}</span></div><Status>{d.estado}</Status></div>
       <div className="detail-actions">
         <a className="button secondary" href={urlApi(`/documentos/${d.id}/descargar/`)}><Icon name="download" size={17}/><span>Descargar</span></a>
-        <button className={`icon-button ${d.es_favorito ? 'sdd-favorito' : ''}`} title={d.es_favorito ? 'Quitar de favoritos' : 'Añadir a favoritos'} onClick={favorito}><Icon name="star"/></button>
+
         {APROBACION_VISIBLE && d.puede_decidir && <Button icon="check" onClick={() => setModal('decision')}>Decidir aprobación</Button>}
         <BotonesFirma doc={d} onFES={() => setModal('fes')} onFEA={() => setModal('fea')}/>
         {d.puede_editar && d.firmado && <Button variant="secondary" icon="plus" onClick={() => setModal('version')}>Crear nueva versión</Button>}

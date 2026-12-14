@@ -95,5 +95,5 @@ class BorradorViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         documento = services.crear_documento(self.ctx, self.get_object(), **entrada.validated_data)
         documento = Documento.objects.select_related("version_actual", "categoria", "carpeta", "autor").get(
             pk=documento.pk)
-        contexto = {**self.get_serializer_context(), "resolutor": ResolutorAcceso(request.user), "favoritos": set()}
+        contexto = {**self.get_serializer_context(), "resolutor": ResolutorAcceso(request.user)}
         return Response(DocumentoDetalleSerializer(documento, context=contexto).data, status=status.HTTP_201_CREATED)
