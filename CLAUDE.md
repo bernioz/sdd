@@ -12,8 +12,9 @@ and adapted to run locally.
 - After changing collections: `pnpm generate:types` and `pnpm generate:importmap`.
 - Frontend: `src/app/(frontend)/`. `AppClient.tsx` is the shell (session, sidebar, header);
   screens live in `pantallas/`, the Django API client/types in `lib/`. Next rewrites `/api/v1/*`
-  to Django (`DJANGO_API_URL`, default `http://127.0.0.1:8000`). Only «Crear archivo»
-  (`pantallas/CrearArchivo.tsx`) still uses Payload via the server actions in `actions.ts`.
+  to Django (`DJANGO_API_URL`, default `http://127.0.0.1:8000`). Everything, including «Crear archivo»
+  (drafts + PDF generation in `backend/apps/redaccion/`), goes through Django; the frontend no
+  longer uses Payload.
   Payload admin/API: `src/app/(payload)/` — generated, avoid editing.
 
 ## Backend Django (`backend/`)

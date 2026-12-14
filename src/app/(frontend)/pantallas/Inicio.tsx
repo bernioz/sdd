@@ -33,7 +33,7 @@ export function Inicio() {
     <div className="metrics">
       <Metric icon="file" label="Documentos visibles" value={recientes.datos?.count ?? '—'} detail="Según tus permisos" tone="blue" onClick={() => ir('documentos')}/>
       {APROBACION_VISIBLE && <Metric icon="clock" label="Pendientes de aprobación" value={panel?.por_aprobar ?? '—'} detail={panel?.por_aprobar == null ? 'No eres aprobador' : 'Esperan una decisión'} tone="amber" onClick={panel?.por_aprobar != null ? () => ir('aprobaciones') : undefined}/>}
-      <Metric icon="shield" label="Pendientes de firma" value={panel?.por_firmar ?? '—'} detail={panel?.por_firmar == null ? 'No eres firmante' : 'Asignados a ti'} tone="green" onClick={panel?.por_firmar != null ? () => ir('por-firmar') : undefined}/>
+      {firmante && <Metric icon="shield" label="Pendientes de firma" value={panel?.por_firmar ?? '—'} detail="Asignados a ti" tone="green" onClick={() => ir('por-firmar')}/>}
       <Metric icon="calendar" label="Próximos a vencer" value={panel?.por_vencer ?? '—'} detail={`En los próximos ${panel?.dias_por_vencer ?? 30} días · ${panel?.vencidos ?? 0} vencidos`} tone="red"/>
     </div>
     <div className="dashboard-grid">
@@ -58,7 +58,7 @@ export function Inicio() {
           {pendientes.datos.filas.map(p => <button key={p.id} onClick={() => abrirDocumento(p.id)}><FileMark type={p.tipo_firma === 'SIN_FIRMA' ? 'DOC' : p.tipo_firma} color="red"/><span><strong>{p.titulo}</strong><small>{p.autor.nombre_completo} · {haceCuanto(p.fecha_envio)}</small></span><Icon name="chevron" size={16}/></button>)}
         </section>}
         <section className="panel pending-panel">
-          <PanelHead title="Próximos a vencer" action={<button onClick={() => ir('busqueda')}>Buscar <Icon name="arrow" size={15}/></button>}/>
+          <PanelHead title="Próximos a vencer" action={<button onClick={() => ir('documentos', { seccion: 'por-vencer' })}>Ver todos <Icon name="arrow" size={15}/></button>}/>
           {porVencer.datos?.results.length === 0 && <p className="sdd-vacio">Nada vence en los próximos {panel?.dias_por_vencer ?? 30} días.</p>}
           {porVencer.datos?.results.map(d => <button key={d.id} onClick={() => abrirDocumento(d.id)}><FileMark type={d.tipo} color={colorTipo(d.tipo)}/><span><strong>{d.titulo}</strong><small>Vence el {fecha(d.fecha_vencimiento)}</small></span><Icon name="chevron" size={16}/></button>)}
         </section>

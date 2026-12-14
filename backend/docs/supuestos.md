@@ -169,7 +169,7 @@ técnica provisional, revisable) o **Riesgo** (requiere validación de seguridad
 | S-118 | El frontend habla con Django por el mismo origen: Next.js reenvía `/api/v1/*` a `DJANGO_API_URL` (por defecto `http://127.0.0.1:8000`) y conserva la barra final (`skipTrailingSlashRedirect`). Así funcionan la cookie de sesión y el CSRF sin abrir CORS. |
 | S-119 | Nuevo endpoint de solo lectura `GET /aprobadores-disponibles/` (usuarios activos con `es_aprobador`): un usuario que no es administrador lo necesita para proponer un aprobador en una solicitud de cambio de flujo, y `/usuarios/` es solo para administradores. Expone solo nombre y correo. |
 | S-120 | «Compartidos conmigo» del diseño original se reemplazó por **Favoritos** (no existe la función de compartir; el acceso se da con permisos por carpeta). Los **comentarios** del diseño se quitaron: no están en las historias de usuario. |
-| S-121 | **«Crear archivo» (oficios y memorándums) sigue usando Payload** sin cambios: no existe en la API de Django. Lo que se crea ahí no aparece en Documentos. Queda pendiente decidir si se migra. |
+| S-121 | ~~Reemplazado por S-137 (14/12/2026).~~ **«Crear archivo» (oficios y memorándums) sigue usando Payload** sin cambios: no existe en la API de Django. Lo que se crea ahí no aparece en Documentos. Queda pendiente decidir si se migra. |
 | S-122 | Se quitó el selector de perfil de prueba: la navegación depende del usuario real (rol, aprobador, firmante). |
 | S-123 | En desarrollo, los correos (incluidos los **códigos de firma FES**) se guardan como archivos en `backend/correos_dev/` (`EMAIL_BACKEND` de archivo). |
 | S-124 | `manage.py crear_datos_prueba` (solo con `DEBUG=True`, idempotente) crea los 4 perfiles (ver S-126), sus áreas, carpetas con permisos, categorías sin aprobación y documentos de ejemplo. No se debe usar en producción. |
@@ -187,6 +187,16 @@ técnica provisional, revisable) o **Riesgo** (requiere validación de seguridad
 | S-131 | **Lista de usuarios** (`GET /directorio/`): nombre, correo, perfil y área, solo lectura. La ven el administrador y el Firmante FEA; las áreas (`GET /areas/`) se leen con el mismo permiso y solo el administrador las modifica. |
 | S-132 | **Los firmantes ven documentos según los permisos por carpeta**, como cualquier persona (antes eran administradores y veían todo). Se mantiene la excepción S-72: el firmante asignado puede leer el documento mientras espera su firma, aunque no tenga permiso en la carpeta. |
 | S-133 | La base de desarrollo se reinició para el cambio de perfiles (se borraron los usuarios y documentos de prueba anteriores). Usuarios nuevos con contraseñas simples (ver README); `crear_datos_prueba` las fija sin pasar por los validadores de contraseña. |
+
+### Crear archivo: borradores y PDF (pedido del usuario, 14/12/2026)
+
+| # | Supuesto |
+|---|----------|
+| S-134 | **Los borradores son privados de quien los crea**: la API (`/borradores/`) solo devuelve los propios; a cualquier otra persona, administrador incluido, le responde 404. La auditoría registra que se creó, guardó, eliminó o convirtió un borrador (y cuántos anexos tenía), pero **nunca su título ni su texto**. Límites: 200 borradores por persona y 5 anexos PDF de hasta 10 MB por borrador (`REDACCION_MAX_BORRADORES`, `REDACCION_MAX_ANEXOS`, `REDACCION_ANEXO_MAX_MB`). |
+| S-135 | **El cuerpo es un solo texto continuo** (editor TipTap) con negrita, cursiva, subrayado, listas y cuadros insertados en medio, sin partir el texto. El backend acepta solo esa lista blanca (sin enlaces, imágenes, títulos ni celdas combinadas; máx. 20 cuadros de 60 × 10 y 100.000 caracteres) y reconstruye el contenido validado. |
+| S-136 | **La numeración del oficio/memorándum no está definida**: el PDF dice «N° S/N / año». Pendiente con el cliente: quién asigna el número, si es correlativo por tipo y año, y en qué momento (al crear o al firmar). |
+| S-137 | **«Crear archivo» ya no usa Payload.** Al crear, Django genera el PDF en formato oficio (216 × 330 mm, membrete, referencia, A/DE, cuerpo, firma y distribución) con los anexos al final, y lo sube con el mismo servicio que «Subir archivo» (permiso de Edición en la carpeta, flujo según la categoría, firmante FES si corresponde). El documento queda en la carpeta elegida y el borrador se elimina. Si la subida falla, el borrador se conserva. |
+| S-138 | El remitente se completa por defecto con el nombre de quien redacta (antes era un nombre fijo de ejemplo); se puede cambiar. |
 
 ## 3. Riesgos que requieren validación
 
@@ -219,6 +229,8 @@ técnica provisional, revisable) o **Riesgo** (requiere validación de seguridad
 | R-26 | **Usuarios de prueba con contraseñas conocidas** (`crear_datos_prueba`). | El comando se niega a correr sin `DEBUG`; no ejecutarlo en una base que vaya a producción y borrar esos usuarios antes de salir a producción. |
 | R-27 | **El código fijo de 2FA anula el doble factor** si llegara a producción con `DEBUG=True`. | Producción siempre con `DJANGO_DEBUG=False` y `MFA_CODIGO_FIJO_DEV` vacío; revisarlo en la lista de salida a producción. |
 | R-28 | **El doble factor por correo es más débil que una app autenticadora**: quien controle el correo de la persona (contraseña del correo filtrada, reenvío automático, sesión abierta) entra al sistema. Además, **el inicio de sesión y la firma FES usan el mismo canal** (correo), así que comprometer el correo permite entrar *y* firmar FES. Para la FES esto debilita el vínculo «firma ↔ persona» que justifica su valor probatorio. | Validar con el área legal. Opciones: volver a TOTP para firmantes, usar otro canal para el código de firma (SMS o app), o exigir que el correo institucional tenga su propio 2FA. |
+| R-30 | **El PDF generado usa Helvetica**, que solo cubre el alfabeto latino: caracteres fuera de él (p. ej. emojis o algunos símbolos) no se ven en el PDF. Tampoco es PDF/A (archivo a largo plazo). | Si se requiere PDF/A o una tipografía institucional, incorporar la fuente al backend y validar el formato con el área legal o de archivo. |
+| R-31 | **El formato del oficio es una aproximación al de la Corporación** (membrete, márgenes y orden de los bloques). | Validar el PDF con quien redacta oficios hoy antes de usarlo oficialmente. |
 | R-29 | **El Firmante FEA ve la lista completa de usuarios y áreas** (correo incluido). Es un dato personal de otras personas. | Confirmar que es lo deseado; si no, quitar el correo de `/directorio/`. |
 | R-09 | **La inserción en la auditoría está serializada** (un *advisory lock*) para que la cadena no se bifurque. Limita la concurrencia de escritura. | Suficiente para el volumen esperado de una organización. Revisar si el volumen crece mucho. |
 

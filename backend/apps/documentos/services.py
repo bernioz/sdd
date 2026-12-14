@@ -73,6 +73,10 @@ def _escanear(ctx, archivo, contexto):
         )
 
 
+# Uso desde otras apps (p. ej. anexos de borradores en redaccion).
+escanear_archivo = _escanear
+
+
 def _guardar_archivo(version, archivo):
     almacen = almacenamiento_privado()
     version.archivo.save("archivo", archivo, save=False)

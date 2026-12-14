@@ -76,6 +76,7 @@ config/            settings (variables de entorno), urls, celery
 apps/core/         errores uniformes en español, permisos, paginación, contexto (actor + IP)
 apps/auditoria/    EventoAuditoria encadenado por hash + triggers de solo inserción
 apps/usuarios/     Usuario (4 perfiles), áreas, Firmante FEA único, autenticación con 2FA por correo
+apps/redaccion/    «Crear archivo»: borradores privados y PDF de oficios/memorándums
 apps/carpetas/     árbol de carpetas + matriz de permisos con herencia
 apps/flujos/       categorías con su regla de flujo y regla por defecto de carpeta
 apps/documentos/   documentos, versiones, máquina de estados (estados.py), validación de archivos
@@ -104,6 +105,9 @@ La lógica de negocio vive en `services.py` (y en `acceso.py` / `autenticacion.p
 | POST | `/usuarios/{id}/{desactivar,activar,restablecer-password}/` | administrador |
 | GET/POST/PATCH | `/areas/`, `/areas/{id}/` | leer: administrador y Firmante FEA; escribir: administrador |
 | GET | `/directorio/` | administrador y Firmante FEA |
+| GET/POST/PATCH/DELETE | `/borradores/`, `/borradores/{id}/` | cada persona, solo los suyos |
+| POST/DELETE | `/borradores/{id}/anexos/`, `/borradores/{id}/anexos/{anexo}/` | dueño del borrador |
+| POST | `/borradores/{id}/crear-documento/` (genera el PDF y lo sube a la carpeta elegida) | dueño del borrador, con Edición en la carpeta |
 | GET | `/usuarios/{id}/permisos-carpetas/` | administrador |
 | GET/POST/DELETE | `/firmante-fea/` | administrador |
 | GET/POST/PATCH/DELETE | `/carpetas/`, `/carpetas/{id}/` | según el nivel de acceso |

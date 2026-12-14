@@ -70,3 +70,11 @@ FIRMA_INTEGRIDAD_VERIFICADA = "firma.integridad_verificada"
 
 # Auditoría
 AUDITORIA_VERIFICADA = "auditoria.verificada"
+
+# Redacción (Crear archivo): nunca se guarda el contenido del borrador
+BORRADOR_CREADO = "redaccion.borrador_creado"
+BORRADOR_GUARDADO = "redaccion.borrador_guardado"
+BORRADOR_ELIMINADO = "redaccion.borrador_eliminado"
+BORRADOR_ANEXO_AGREGADO = "redaccion.anexo_agregado"
+BORRADOR_ANEXO_QUITADO = "redaccion.anexo_quitado"
+BORRADOR_CONVERTIDO = "redaccion.borrador_convertido"

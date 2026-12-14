@@ -1,0 +1,226 @@
+import io
+
+import pikepdf
+import pytest
+
+from apps.auditoria import acciones
+from apps.auditoria.models import EventoAuditoria
+from apps.carpetas.models import NivelAcceso
+from apps.core.almacenamiento import almacenamiento_privado
+from apps.core.errores import ErrorNegocio
+from apps.documentos.constantes import Estado
+from apps.documentos.models import Documento
+from apps.documentos.tests.archivos import pdf_real, png
+from apps.documentos.tests.conftest import *  # noqa: F401,F403
+from apps.redaccion.contenido import validar_cuerpo
+from apps.redaccion.models import AnexoBorrador, Borrador
+from apps.redaccion.pdf import generar_pdf
+
+pytestmark = pytest.mark.django_db
+URL = "/api/v1/borradores/"
+
+
+def texto(t, *marcas):
+    nodo = {"type": "text", "text": t}
+    if marcas:
+        nodo["marks"] = [{"type": m} for m in marcas]
+    return nodo
+
+
+def parrafo(*hijos):
+    return {"type": "paragraph", "content": list(hijos)}
+
+
+def cuadro(filas):
+    return {"type": "table", "content": [
+        {"type": "tableRow", "content": [
+            {"type": "tableHeader" if r == 0 else "tableCell", "content": [parrafo(texto(c))] if c else [{"type": "paragraph"}]}
+            for c in fila]}
+        for r, fila in enumerate(filas)]}
+
+
+CUERPO = {"type": "doc", "content": [
+    parrafo(texto("Junto con saludar, "), texto("informo", "bold"), texto(" lo siguiente:", "italic")),
+    cuadro([["Ítem", "Monto"], ["Arriendo", "$ 1.000"], ["Mantención <b>x</b>", ""]]),
+    parrafo(texto("Y el texto continúa bajo el cuadro, en el mismo cuerpo.")),
+    {"type": "bulletList", "content": [{"type": "listItem", "content": [parrafo(texto("Primer punto"))]}]},
+    {"type": "orderedList", "attrs": {"start": 3}, "content": [{"type": "listItem", "content": [parrafo(texto("Tres"))]}]},
+]}
+
+
+@pytest.fixture
+def autor(crear_usuario, carpeta, dar_permiso):
+    u = crear_usuario(email="autor@ejemplo.cl", nombre="Autora")
+    dar_permiso(u, carpeta, NivelAcceso.EDICION)
+    return u
+
+
+@pytest.fixture
+def completo(carpeta, categorias):
+    return {
+        "titulo": "Oficio de prueba", "materia": "Respuesta a solicitud", "fecha": "2026-12-14",
+        "destinatario": "Juan Pérez", "destinatario_cargo": "Director\nDepartamento X",
+        "remitente_nombre": "Ana Morales", "remitente_cargo": "Secretaria General",
+        "remitente_organizacion": "Corporación Municipal de San Miguel", "distribucion": "Archivo\nOficina de partes",
+        "cuerpo": CUERPO, "carpeta": carpeta.pk, "categoria": categorias["libre"].pk,
+    }
+
+
+# ------------------------------------------------------------- privacidad --
+def test_borrador_es_privado_incluso_para_el_administrador(autor, admin, cliente, completo):
+    r = cliente(autor).post(URL, completo, format="json")
+    assert r.status_code == 201, r.data
+    bid = r.data["id"]
+    assert [b["id"] for b in cliente(autor).get(URL).data["results"]] == [bid]
+
+    c_admin = cliente(admin)
+    assert c_admin.get(URL).data["results"] == []
+    assert c_admin.get(f"{URL}{bid}/").status_code == 404
+    assert c_admin.patch(f"{URL}{bid}/", {"titulo": "X"}, format="json").status_code == 404
+    assert c_admin.delete(f"{URL}{bid}/").status_code == 404
+    assert c_admin.post(f"{URL}{bid}/crear-documento/", {}, format="json").status_code == 404
+
+
+def test_la_auditoria_no_guarda_el_contenido(autor, cliente, completo):
+    c = cliente(autor)
+    bid = c.post(URL, completo, format="json").data["id"]
+    c.patch(f"{URL}{bid}/", {"titulo": "Título secreto", "materia": "Materia secreta"}, format="json")
+    eventos = EventoAuditoria.objects.filter(accion__startswith="redaccion.")
+    assert eventos.count() == 2
+    volcado = str(list(eventos.values("datos", "objeto_repr")))
+    assert "secret" not in volcado and "Oficio de prueba" not in volcado
+
+
+def test_borrador_a_medias_se_puede_guardar(autor, cliente):
+    r = cliente(autor).post(URL, {"titulo": ""}, format="json")
+    assert r.status_code == 201
+    assert r.data["cuerpo"] == {"type": "doc", "content": [{"type": "paragraph"}]}
+
+
+def test_no_se_elige_una_carpeta_sin_permiso_de_edicion(crear_usuario, carpeta, cliente):
+    sin_permiso = crear_usuario()
+    r = cliente(sin_permiso).post(URL, {"carpeta": carpeta.pk}, format="json")
+    assert r.status_code in (403, 404)
+    assert not Borrador.objects.exists()
+
+
+# ---------------------------------------------------------- contenido --
+def test_el_cuerpo_se_limpia_y_conserva_el_formato():
+    sucio = {"type": "doc", "content": [{"type": "paragraph", "attrs": {"onclick": "x"}, "content": [
+        {"type": "text", "text": "Hola", "marks": [{"type": "bold", "attrs": {"evil": 1}}], "extra": 1}]}]}
+    assert validar_cuerpo(sucio) == {"type": "doc", "content": [parrafo(texto("Hola", "bold"))]}
+    assert validar_cuerpo(CUERPO)["content"][1]["type"] == "table"
+
+
+@pytest.mark.parametrize("cuerpo", [
+    {"type": "doc", "content": [{"type": "image", "attrs": {"src": "http://x"}}]},
+    {"type": "doc", "content": [parrafo({"type": "text", "text": "a", "marks": [{"type": "link"}]})]},
+    {"type": "doc", "content": [{"type": "bulletList", "content": [{"type": "listItem", "content": [cuadro([["a"]])]}]}]},
+    {"type": "doc", "content": [cuadro([["a"] * 11])]},
+    {"type": "nodoc"},
+    "texto",
+])
+def test_cuerpo_invalido_se_rechaza(cuerpo):
+    with pytest.raises(ErrorNegocio) as exc:
+        validar_cuerpo(cuerpo)
+    assert exc.value.codigo == "cuerpo_invalido"
+
+
+def test_api_rechaza_cuerpo_invalido(autor, cliente):
+    r = cliente(autor).post(URL, {"cuerpo": {"type": "doc", "content": [{"type": "script"}]}}, format="json")
+    assert r.status_code == 400 and r.data["codigo"] == "cuerpo_invalido"
+
+
+# ------------------------------------------------------------- anexos --
+def test_anexos_solo_pdf_y_con_limite(autor, cliente, settings):
+    settings.REDACCION_MAX_ANEXOS = 2
+    c = cliente(autor)
+    bid = c.post(URL, {}, format="json").data["id"]
+    assert c.post(f"{URL}{bid}/anexos/", {"archivo": png()}, format="multipart").status_code == 400
+    for _ in range(2):
+        assert c.post(f"{URL}{bid}/anexos/", {"archivo": pdf_real()}, format="multipart").status_code == 201
+    r = c.post(f"{URL}{bid}/anexos/", {"archivo": pdf_real()}, format="multipart")
+    assert r.status_code == 400 and r.data["codigo"] == "demasiados_anexos"
+    assert len(c.get(f"{URL}{bid}/").data["anexos"]) == 2
+
+
+def test_quitar_anexo_y_eliminar_borrador_borran_los_archivos(autor, cliente, django_capture_on_commit_callbacks):
+    c = cliente(autor)
+    bid = c.post(URL, {}, format="json").data["id"]
+    with django_capture_on_commit_callbacks(execute=True):
+        a1 = c.post(f"{URL}{bid}/anexos/", {"archivo": pdf_real()}, format="multipart").data["id"]
+        c.post(f"{URL}{bid}/anexos/", {"archivo": pdf_real()}, format="multipart")
+    rutas = [almacenamiento_privado().path(a.archivo.name) for a in AnexoBorrador.objects.all()]
+    with django_capture_on_commit_callbacks(execute=True):
+        assert c.delete(f"{URL}{bid}/anexos/{a1}/").status_code == 204
+    assert not (rutas[0] and __import__("os").path.exists(rutas[0]))
+    with django_capture_on_commit_callbacks(execute=True):
+        assert c.delete(f"{URL}{bid}/").status_code == 204
+    assert not __import__("os").path.exists(rutas[1])
+    assert not Borrador.objects.exists()
+
+
+# ------------------------------------------------------------------ PDF --
+def test_pdf_tiene_formato_oficio_y_anexos_al_final(autor, ctx_de, carpeta, categorias):
+    from apps.redaccion import services
+
+    b = services.crear_borrador(ctx_de(autor), titulo="T", materia="M", cuerpo=CUERPO)
+    services.agregar_anexo(ctx_de(autor), b, pdf_real(paginas=3))
+    contenido = generar_pdf(b)
+    with pikepdf.open(io.BytesIO(contenido)) as doc:
+        assert len(doc.pages) >= 4  # principal + 3 del anexo
+        ancho, alto = float(doc.pages[0].mediabox[2]), float(doc.pages[0].mediabox[3])
+    assert round(ancho / 72 * 25.4) == 216 and round(alto / 72 * 25.4) == 330
+
+
+def test_texto_del_usuario_no_se_interpreta_como_formato(autor, ctx_de):
+    from apps.redaccion import services
+
+    peligroso = {"type": "doc", "content": [parrafo(texto('<font size="99">x</font> & <b>no</b> <unclosed'))]}
+    b = services.crear_borrador(ctx_de(autor), titulo="T", materia='<b>M</b> & "', destinatario="<i>", cuerpo=peligroso)
+    assert generar_pdf(b).startswith(b"%PDF-")
+
+
+# ---------------------------------------------------- crear el documento --
+def test_crear_documento_desde_borrador(autor, cliente, completo, carpeta, django_capture_on_commit_callbacks):
+    c = cliente(autor)
+    bid = c.post(URL, completo, format="json").data["id"]
+    with django_capture_on_commit_callbacks(execute=True):
+        c.post(f"{URL}{bid}/anexos/", {"archivo": pdf_real()}, format="multipart")
+    with django_capture_on_commit_callbacks(execute=True):
+        r = c.post(f"{URL}{bid}/crear-documento/", {"etiquetas": ["oficio"]}, format="json")
+    assert r.status_code == 201, r.data
+    doc = Documento.objects.get(pk=r.data["id"])
+    assert doc.titulo == "Oficio de prueba" and doc.carpeta == carpeta and doc.autor == autor
+    assert doc.version_actual.extension == "pdf" and doc.etiquetas == ["oficio"]
+    assert doc.estado == Estado.VIGENTE
+    assert not Borrador.objects.exists() and not AnexoBorrador.objects.exists()
+    assert EventoAuditoria.objects.filter(accion=acciones.BORRADOR_CONVERTIDO, objeto_id=str(bid)).exists()
+    assert EventoAuditoria.objects.filter(accion=acciones.DOCUMENTO_CREADO, objeto_id=str(doc.pk)).exists()
+
+
+def test_crear_documento_fes_va_al_firmante_elegido(autor, firmante, cliente, completo, categorias):
+    c = cliente(autor)
+    bid = c.post(URL, {**completo, "categoria": categorias["fes"].pk, "firmante": firmante.pk}, format="json").data["id"]
+    r = c.post(f"{URL}{bid}/crear-documento/", {}, format="json")
+    assert r.status_code == 201, r.data
+    doc = Documento.objects.get(pk=r.data["id"])
+    assert doc.estado == Estado.POR_FIRMAR and doc.version_actual.firmante == firmante
+
+
+def test_crear_documento_exige_los_datos_minimos(autor, cliente):
+    c = cliente(autor)
+    bid = c.post(URL, {"titulo": "Solo título"}, format="json").data["id"]
+    r = c.post(f"{URL}{bid}/crear-documento/", {}, format="json")
+    assert r.status_code == 400 and r.data["codigo"] == "validacion"
+    assert {"materia", "cuerpo", "carpeta", "categoria"} <= set(r.data["detalles"])
+    assert Borrador.objects.filter(pk=bid).exists()
+
+
+def test_si_falla_la_subida_el_borrador_se_conserva(autor, cliente, completo, carpeta, dar_permiso):
+    c = cliente(autor)
+    bid = c.post(URL, completo, format="json").data["id"]
+    dar_permiso(autor, carpeta, NivelAcceso.LECTURA)  # le quitan la Edición antes de crear
+    r = c.post(f"{URL}{bid}/crear-documento/", {}, format="json")
+    assert r.status_code in (403, 404)
+    assert Borrador.objects.filter(pk=bid).exists() and not Documento.objects.exists()

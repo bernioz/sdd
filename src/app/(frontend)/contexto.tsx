@@ -5,9 +5,9 @@ import type { Panel, Usuario } from './lib/tipos'
 
 export type Screen =
   | 'inicio' | 'documentos' | 'subir' | 'crear' | 'detalle' | 'aprobaciones' | 'por-firmar' | 'solicitudes'
-  | 'actividad' | 'administracion' | 'busqueda' | 'favoritos' | 'papelera' | 'perfil' | 'directorio'
+  | 'actividad' | 'administracion' | 'favoritos' | 'papelera' | 'perfil' | 'directorio' | 'borradores'
 
-export type Ruta = { screen: Screen; documentoId?: number; texto?: string; carpetaId?: number; seccion?: string }
+export type Ruta = { screen: Screen; documentoId?: number; texto?: string; carpetaId?: number; seccion?: string; borradorId?: number }
 
 export type ContextoApp = {
   usuario: Usuario

@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.flujos",
     "apps.firmas",
     "apps.notificaciones",
+    "apps.redaccion",
 ]
 
 MIDDLEWARE = [

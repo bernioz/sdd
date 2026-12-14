@@ -9,9 +9,9 @@ import { Contexto, esAdmin, esFirmante, useApp as useApp2, type ContextoApp, typ
 import { Avatar, Cargando, Icon, useDesplegable, type IconName } from './ui'
 import { CambiarPassword, Login, MarcoAcceso } from './pantallas/Acceso'
 import { Administracion, Directorio } from './pantallas/Administracion'
+import { Borradores } from './pantallas/Borradores'
 import { Auditoria } from './pantallas/Auditoria'
 import { Aprobaciones, PorFirmarPantalla, Solicitudes } from './pantallas/Bandejas'
-import { Busqueda } from './pantallas/Busqueda'
 import { CreateFilePage } from './pantallas/CrearArchivo'
 import { Detalle } from './pantallas/Detalle'
 import { Documentos } from './pantallas/Documentos'
@@ -118,12 +118,12 @@ function Buscador() {
   const [texto, setTexto] = useState('')
   const entrada = useRef<HTMLInputElement>(null)
   useEffect(() => { if (abierto) entrada.current?.focus() }, [abierto])
-  useEffect(() => { if (ruta.screen !== 'busqueda') { setTexto(''); setAbierto(false) } }, [ruta.screen])
-  const buscar = (e: FormEvent) => { e.preventDefault(); ir('busqueda', { texto: texto.trim() }); setAbierto(false) }
+  useEffect(() => { setTexto(''); setAbierto(false) }, [ruta])
+  const buscar = (e: FormEvent) => { e.preventDefault(); ir('documentos', { texto: texto.trim() }); setAbierto(false) }
   if (!abierto) return <button className="topnav-icono" title="Buscar documentos" aria-label="Buscar documentos" onClick={() => setAbierto(true)}><Icon name="search" size={19}/></button>
   return <form className="topnav-buscar" onSubmit={buscar} role="search">
     <Icon name="search" size={17}/>
-    <input ref={entrada} value={texto} onChange={e => setTexto(e.target.value)} onBlur={() => { if (!texto) setAbierto(false) }} onKeyDown={e => { if (e.key === 'Escape') setAbierto(false) }} placeholder="Título, contenido o etiqueta..." aria-label="Buscar documentos"/>
+    <input ref={entrada} value={texto} onChange={e => setTexto(e.target.value)} onBlur={() => { if (!texto) setAbierto(false) }} onKeyDown={e => { if (e.key === 'Escape') setAbierto(false) }} placeholder="Buscar por título, etiqueta o archivo..." aria-label="Buscar documentos"/>
   </form>
 }
 
@@ -140,11 +140,11 @@ function BarraSuperior({ onPassword }: { onPassword: () => void }) {
   ]
   const totalPendientes = firmante ? panel?.por_firmar ?? 0 : 0
   const documentos: Opcion[] = [
-    { etiqueta: 'Todos los documentos', icono: 'folder', accion: () => ir('documentos'), activa: ['documentos', 'favoritos', 'papelera', 'detalle'].includes(s) && ruta.seccion !== 'nueva-carpeta' },
+    { etiqueta: 'Explorar y buscar', icono: 'folder', accion: () => ir('documentos'), activa: ['documentos', 'favoritos', 'papelera', 'detalle'].includes(s) && ruta.seccion !== 'nueva-carpeta' },
     { etiqueta: 'Subir archivo', icono: 'upload', accion: () => ir('subir'), activa: s === 'subir', separar: true },
-    { etiqueta: 'Crear archivo', icono: 'file', accion: () => ir('crear'), activa: s === 'crear' },
+    { etiqueta: 'Crear archivo', icono: 'file', accion: () => ir('crear'), activa: s === 'crear' && !ruta.borradorId },
+    { etiqueta: 'Mis borradores', icono: 'clock', accion: () => ir('borradores'), activa: s === 'borradores' || (s === 'crear' && !!ruta.borradorId) },
     { etiqueta: 'Crear carpeta', icono: 'plus', accion: () => ir('documentos', { seccion: 'nueva-carpeta' }) },
-    { etiqueta: 'Buscar archivo', icono: 'search', accion: () => ir('busqueda'), activa: s === 'busqueda', separar: true },
   ]
   const admin: Opcion[] = [
     ...ADMIN_SECCIONES.map(([t, i]) => ({ etiqueta: t, icono: i, accion: () => ir('administracion', { seccion: t }), activa: s === 'administracion' && (ruta.seccion ?? 'Usuarios') === t })),
@@ -159,7 +159,7 @@ function BarraSuperior({ onPassword }: { onPassword: () => void }) {
       </button>
       <nav className="topnav-links" aria-label="Principal">
         <button className={`topnav-link ${s === 'inicio' ? 'on' : ''}`} onClick={() => ir('inicio')}>Inicio</button>
-        <MenuNav etiqueta="Documentos" activa={['documentos', 'favoritos', 'papelera', 'detalle', 'busqueda', 'subir', 'crear'].includes(s)} opciones={documentos}/>
+        <MenuNav etiqueta="Documentos" activa={['documentos', 'favoritos', 'papelera', 'detalle', 'subir', 'crear', 'borradores'].includes(s)} opciones={documentos}/>
         <MenuNav etiqueta="Pendientes" activa={['aprobaciones', 'por-firmar', 'solicitudes'].includes(s)} contador={totalPendientes} opciones={pendientes}/>
         {usuario.rol === 'FIRMANTE_FEA' && <button className={`topnav-link ${s === 'directorio' ? 'on' : ''}`} onClick={() => ir('directorio')}>Usuarios</button>}
         {esAdmin(usuario) && <MenuNav etiqueta="Administración" activa={s === 'administracion' || s === 'actividad'} opciones={admin}/>}
@@ -178,16 +178,17 @@ function BarraSuperior({ onPassword }: { onPassword: () => void }) {
 function Pantalla({ ruta }: { ruta: Ruta }) {
   switch (ruta.screen) {
     case 'inicio': return <Inicio/>
-    case 'documentos': return <Documentos key="explorar" modo="explorar"/>
+    // La búsqueda vive dentro de Documentos: una búsqueda nueva desde la barra superior reinicia la pantalla.
+    case 'documentos': return <Documentos key={`explorar-${ruta.texto ?? ''}-${ruta.seccion ?? ''}`} modo="explorar"/>
     case 'favoritos': return <Documentos key="favoritos" modo="favoritos"/>
     case 'papelera': return <Documentos key="papelera" modo="papelera"/>
     case 'subir': return <Subir/>
-    case 'crear': return <CreateFilePage/>
+    case 'crear': return <CreateFilePage key={ruta.borradorId ?? 'nuevo'}/>
+    case 'borradores': return <Borradores/>
     case 'detalle': return <Detalle key={ruta.documentoId}/>
     case 'aprobaciones': return <Aprobaciones/>
     case 'por-firmar': return <PorFirmarPantalla/>
     case 'solicitudes': return <Solicitudes/>
-    case 'busqueda': return <Busqueda key={ruta.texto ?? ''}/>
     case 'actividad': return <Auditoria/>
     case 'administracion': return <Administracion key={ruta.seccion ?? ''}/>
     case 'directorio': return <Directorio/>

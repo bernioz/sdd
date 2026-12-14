@@ -556,3 +556,115 @@ body:has(.login){min-width:0}
 .sdd-perfil.firmante_fes{color:#176f67;background:#e0f2ef}
 .sdd-perfil.usuario{color:#4d5d70;background:#eef1f5}
 .rules-row.sdd-sin-aprobacion{grid-template-columns:1.4fr 160px 170px 70px}
+
+/* Inicio: las métricas ocupan el ancho aunque haya menos de 4 */
+.dashboard .metrics{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+
+/* Documentos: explorar y buscar en una sola pantalla */
+.sdd-doc-busqueda{padding:14px 14px 4px;border-bottom:1px solid #e6eaf0;background:linear-gradient(#fbfeff,#fff)}
+.sdd-doc-busqueda .advanced-search{height:50px;margin-bottom:12px;border-color:#d3e3e9;border-radius:12px;box-shadow:none}
+.sdd-doc-busqueda .advanced-search input{flex:1;min-width:0;font-size:14.5px;color:#0b3442;border:0;outline:0;background:transparent}
+.sdd-doc-busqueda .advanced-search input::placeholder{color:#9db1b9}
+.sdd-doc-busqueda .advanced-search:focus-within{border-color:var(--sm-celeste);box-shadow:0 0 0 3px rgba(0,167,203,.12)}
+.sdd-doc-busqueda .filtros-barra{margin-bottom:10px}
+.sdd-limpiar-busqueda{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;color:#7c939b}
+.sdd-limpiar-busqueda:hover{background:var(--sm-suave);color:var(--sm-profundo)}
+.file-toolbar .sdd-conteo{display:flex;align-items:baseline;gap:6px;font-size:13.5px;color:#4f6670;white-space:nowrap}
+.file-toolbar .sdd-conteo strong{color:#12323d}
+.file-toolbar .sdd-conteo .sdd-enlace{margin-left:8px;font-size:13px}
+.table-name mark,.doc-table mark{background:#fff1a8;color:inherit;border-radius:2px;padding:0 1px}
+
+/* ------------------------------------------------ Crear archivo: editor único -- */
+.sdd-editor{display:flex;flex-direction:column;border:1px solid #c7dfe4;border-radius:10px;background:#fff;overflow:hidden}
+.sdd-editor:focus-within{border-color:var(--sm-celeste);box-shadow:0 0 0 3px rgba(0,167,203,.12)}
+.sdd-editor.con-error{border-color:#d92d20}
+.sdd-editor-barra{display:flex;flex-wrap:wrap;align-items:center;gap:3px;padding:6px 8px;border-bottom:1px solid #d5e7eb;background:#f2fafc;color:#24434f}
+.sdd-editor-barra button{min-width:30px;height:30px;padding:0 7px;display:inline-grid;place-items:center;border-radius:6px;font-size:13.5px;color:#24434f}
+.sdd-editor-barra button:hover:not(:disabled){background:#dff4f8}
+.sdd-editor-barra button.on{background:var(--sm-celeste-osc);color:#fff}
+.sdd-editor-barra button:disabled{opacity:.4;cursor:not-allowed}
+.sdd-editor-barra .num{font-size:12px;font-weight:700}
+.sdd-editor-barra .sep{width:1px;height:20px;margin:0 4px;background:#c7dfe4}
+.sdd-editor-barra small{font-size:11.5px;color:#7c939b}
+.sdd-editor-barra .sdd-editor-cuadro{display:inline-flex;gap:6px;padding:0 10px;font-size:13px;font-weight:600;color:var(--sm-celeste-osc);border:1px solid #b8e4ef;background:#fff}
+.sdd-editor-tabla{display:inline-flex;align-items:center;gap:2px;padding:2px 4px;border-radius:7px;background:#fff6d6;border:1px solid #f3dc85}
+.sdd-editor-tabla>span{font-size:12px;font-weight:600;color:#7a5400;padding:0 4px}
+.sdd-editor-tabla button{font-size:12px;min-width:0}
+.sdd-editor-area{min-height:280px;max-height:620px;overflow:auto;padding:14px 16px;font-size:14px;line-height:1.6;color:#13232b;outline:none}
+.sdd-editor .ProseMirror{min-height:250px;outline:none}
+.sdd-editor .ProseMirror p{margin:0 0 8px}
+.sdd-editor .ProseMirror ul,.sdd-editor .ProseMirror ol{padding-left:24px;margin:0 0 8px}
+.sdd-editor .ProseMirror ul{list-style:disc}.sdd-editor .ProseMirror ol{list-style:decimal}
+.sdd-editor .ProseMirror table{width:100%;margin:8px 0 12px;border-collapse:collapse;table-layout:fixed}
+.sdd-editor .ProseMirror td,.sdd-editor .ProseMirror th{border:1px solid #9fb7bf;padding:5px 7px;vertical-align:top;position:relative;min-width:40px}
+.sdd-editor .ProseMirror th{background:#e6f6fa;font-weight:700;text-align:left}
+.sdd-editor .ProseMirror td p,.sdd-editor .ProseMirror th p{margin:0}
+.sdd-editor .ProseMirror .selectedCell:after{content:"";position:absolute;inset:0;background:rgba(0,167,203,.14);pointer-events:none}
+.sdd-editor .ProseMirror-gapcursor:after{border-top-color:var(--sm-celeste)}
+
+/* Vista previa del cuerpo (formato del editor) */
+.sdd-cuerpo-vista{white-space:normal}
+.sdd-cuerpo-vista p{margin:0 0 .55em}
+.sdd-cuerpo-vista ul,.sdd-cuerpo-vista ol{padding-left:1.6em;margin:0 0 .55em}
+.sdd-cuerpo-vista ul{list-style:disc}.sdd-cuerpo-vista ol{list-style:decimal}
+.sdd-cuerpo-vista .office-data-table{width:100%;margin:.5em 0 .8em;border-collapse:collapse;table-layout:fixed;text-align:left}
+.sdd-cuerpo-vista .office-data-table td,.sdd-cuerpo-vista .office-data-table th{border:1px solid #7f98a1;padding:3px 5px;vertical-align:top}
+.sdd-cuerpo-vista .office-data-table th{background:#e6f6fa}
+.sdd-cuerpo-vista .office-data-table p{margin:0}
+.sdd-vacio-preview{color:#8aa0a8}
+
+/* Destino y estado del borrador */
+.sdd-destino{display:flex;align-items:center;gap:5px;margin-top:3px;font-size:13px;color:#4f6670}
+.sdd-destino strong{color:var(--sm-profundo)}
+.sdd-destino svg{color:var(--sm-celeste-osc)}
+.editor-footer .sdd-acciones{display:flex;gap:8px}
+
+/* Lista de borradores */
+.sdd-borradores{overflow:hidden}
+.sdd-borrador{display:grid;grid-template-columns:minmax(260px,2fr) minmax(160px,1fr) 150px 80px;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid #ebeff3;font-size:13px;color:#4f6670}
+.sdd-borrador:hover{background:#f7fcfd}
+.sdd-borrador-abrir{display:flex;align-items:center;gap:11px;text-align:left;min-width:0}
+.sdd-borrador-abrir span{display:flex;flex-direction:column;min-width:0}
+.sdd-borrador-abrir strong{font-size:14px;color:#12323d;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sdd-borrador-abrir small{font-size:12px;color:#7c939b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sdd-borrador-destino{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sdd-borrador-destino small{padding:2px 7px;border-radius:9px;background:#eef1f5;font-size:11px}
+@media(max-width:900px){.sdd-borrador{grid-template-columns:1fr auto}}
+/* Vista previa según «Modelo de Oficio.docx»: el bloque OFICIO/MAT y la fecha comienzan al
+   59 % del ancho útil (92,5 de 156 mm) y se alinean a la izquierda; A:/DE: en negrita;
+   párrafos con sangría de primera línea (12,7 mm ≈ 8 % del ancho). */
+.corporation-create-page .office-reference,.corporation-create-page .office-date{width:41%;margin-left:auto;text-align:left;align-items:flex-start}
+.corporation-create-page .office-date{font-weight:700}
+.corporation-create-page .office-parties em{font-weight:700;text-transform:uppercase}
+.corporation-create-page .sdd-cuerpo-vista>p{text-indent:8%}
+.corporation-create-page .office-distribution{font-size:6px}
+
+/* «Crear archivo»: estado del borrador (pastilla discreta en la cabecera) */
+.sdd-guardado{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;color:#4f6670;background:#f1f5f7;border:1px solid #dde6ea}
+.sdd-guardado i{width:7px;height:7px;border-radius:50%;background:#9aabb3}
+.sdd-guardado.ok{color:#17675f;background:#ecf8f5;border-color:#c5e8e0}.sdd-guardado.ok i{background:#20a08f}
+.sdd-guardado.pendiente{color:#8a5a12;background:#fff7e8;border-color:#f3dfb4}.sdd-guardado.pendiente i{background:#e0a030}
+
+/* «Crear archivo»: dónde se guardará */
+.corporation-create-page .editor-fields>.sdd-destino-card,.corporation-create-page .editor-fields>.sdd-datos-fila{grid-column:1/-1}
+.sdd-destino-card{border:1px solid #cfe5ea;border-radius:12px;background:#fff;overflow:hidden}
+.sdd-destino-card>header{display:flex;align-items:center;gap:11px;padding:14px 18px;border-bottom:1px solid #e3eff2;background:#f7fcfd}
+.sdd-destino-card>header>span{width:32px;height:32px;flex:none;display:grid;place-items:center;border-radius:8px;color:var(--sm-celeste-osc);background:#e2f5f9}
+.sdd-destino-card>header>div{display:flex;flex-direction:column;gap:2px}
+.sdd-destino-card>header strong{font-size:14px;color:#064f62}
+.sdd-destino-card>header small{font-size:12px;color:#6f858d}
+.sdd-destino-card .sdd-destino-campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;padding:16px 18px}
+.sdd-destino-resumen{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;padding:11px 18px;border-top:1px dashed #d5e8ec;background:#fbfeff;font-size:12.5px;color:#3d5862}
+.sdd-destino-resumen>div{display:flex;align-items:center;gap:7px;min-width:0}
+.sdd-destino-resumen svg{flex:none;color:var(--sm-celeste-osc)}
+.sdd-destino-resumen .ruta span{font-weight:700;color:var(--sm-profundo)}
+.sdd-destino-resumen .ruta.pendiente span,.sdd-destino-resumen .ruta.pendiente svg{font-weight:500;color:#8a9aa1}
+.sdd-destino-resumen .flujo{flex:1;flex-wrap:wrap}
+.sdd-destino-resumen .flujo.con-error,.sdd-destino-resumen .flujo.con-error svg{color:#b42318}
+.sdd-destino-resumen ol{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:0 0 0 4px;padding:0;list-style:none}
+.sdd-destino-resumen li{padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;color:#1d6f80;background:#e4f5f9}
+.sdd-destino-resumen li:last-child{color:#17675f;background:#e6f6ee}
+.sdd-destino-resumen li.sep{padding:0;background:none;color:#8fb7c1;font-weight:700}
+.sdd-destino-resumen>small{flex-basis:100%;display:flex;align-items:center;gap:5px;font-size:11.5px;color:#6b7686}
+.sdd-datos-fila{display:grid;grid-template-columns:minmax(0,2fr) minmax(160px,1fr) minmax(160px,1fr);gap:14px}
+@media(max-width:760px){.sdd-datos-fila{grid-template-columns:1fr}}

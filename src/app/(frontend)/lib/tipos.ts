@@ -122,3 +122,20 @@ export type CertificadoFEA = {
   vigente: boolean; estado: 'ACTIVO' | 'POR_VENCER' | 'VENCIDO'; dias_restantes: number; registrado_por: UsuarioResumen | null
   fecha_registro: string; fecha_reemplazo: string | null
 }
+
+// ------------------------------------------------- Crear archivo (borradores) --
+/** Documento del editor (JSON de TipTap/ProseMirror). El backend valida qué nodos se aceptan. */
+export type NodoCuerpo = { type: string; text?: string; attrs?: Record<string, unknown>; marks?: { type: string }[]; content?: NodoCuerpo[] }
+export type FormatoOficio = 'OFICIO' | 'MEMORANDUM'
+export type AnexoBorrador = { id: number; nombre_original: string; tamano: number; orden: number; fecha_creacion: string }
+export type DatosBorrador = {
+  formato: FormatoOficio; titulo: string; materia: string; fecha: string | null; destinatario: string; destinatario_cargo: string
+  remitente_nombre: string; remitente_cargo: string; remitente_organizacion: string; distribucion: string; cuerpo: NodoCuerpo
+  carpeta: number | null; categoria: number | null; firmante: number | null; visibilidad: 'PUBLICO' | 'RESTRINGIDO'
+}
+export type Borrador = DatosBorrador & { id: number; formato_etiqueta: string; anexos: AnexoBorrador[]; fecha_creacion: string; fecha_actualizacion: string }
+export type BorradorLista = {
+  id: number; titulo: string; materia: string; formato: FormatoOficio; formato_etiqueta: string
+  carpeta: { id: number; nombre: string } | null; categoria: { id: number; nombre: string } | null
+  anexos: number; fecha_creacion: string; fecha_actualizacion: string
+}
