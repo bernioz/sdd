@@ -1,0 +1,107 @@
+'use client'
+
+import { FormEvent, useEffect, useState } from 'react'
+import { api, mensajeDe, urlApi } from '../lib/api'
+import { fechaHora, TIPOS_FIRMA } from '../lib/textos'
+import type { Firma, InicioFirma, TipoFirma, Verificacion } from '../lib/tipos'
+import { useApp } from '../contexto'
+import { Alerta, Avatar, Button, FileMark, Icon, Modal } from '../ui'
+
+function useCuentaRegresiva(hasta?: string) {
+  const [ahora, setAhora] = useState(() => Date.now())
+  useEffect(() => { const t = setInterval(() => setAhora(Date.now()), 1000); return () => clearInterval(t) }, [])
+  if (!hasta) return ''
+  const resto = Math.max(0, Math.floor((new Date(hasta).getTime() - ahora) / 1000))
+  return `${String(Math.floor(resto / 60)).padStart(2, '0')}:${String(resto % 60).padStart(2, '0')}`
+}
+
+/** Asistente de firma FES (CU-03): código por correo → confirmación explícita → firma. */
+export function FirmaFES({ documentoId, titulo, onClose, onFirmado }: { documentoId: number; titulo: string; onClose: () => void; onFirmado: () => void }) {
+  const { usuario } = useApp()
+  const [paso, setPaso] = useState<'inicio' | 'codigo' | 'confirmar' | 'listo'>('inicio')
+  const [inicio, setInicio] = useState<InicioFirma | null>(null)
+  const [verificacion, setVerificacion] = useState<Verificacion | null>(null)
+  const [firma, setFirma] = useState<Firma | null>(null)
+  const [codigo, setCodigo] = useState('')
+  const [error, setError] = useState('')
+  const [ocupado, setOcupado] = useState(false)
+  const resta = useCuentaRegresiva(paso === 'codigo' ? inicio?.expira : verificacion?.expira)
+
+  const correr = async (fn: () => Promise<void>) => {
+    setOcupado(true); setError('')
+    try { await fn() } catch (e) { setError(mensajeDe(e)) } finally { setOcupado(false) }
+  }
+  const enviarCodigo = () => correr(async () => {
+    setInicio(await api<InicioFirma>(`/documentos/${documentoId}/firma/iniciar/`, { method: 'POST' }))
+    setCodigo('')
+    setPaso('codigo')
+  })
+  const verificar = (e: FormEvent) => { e.preventDefault(); correr(async () => {
+    setVerificacion(await api<Verificacion>(`/firmas/solicitudes/${inicio!.solicitud_id}/verificar/`, { json: { codigo } }))
+    setPaso('confirmar')
+  }) }
+  const confirmar = () => correr(async () => {
+    setFirma(await api<Firma>(`/firmas/solicitudes/${inicio!.solicitud_id}/confirmar/`, { json: { token_confirmacion: verificacion!.token_confirmacion, confirmo: true } }))
+    setPaso('listo')
+    onFirmado()
+  })
+  const cancelar = async () => {
+    if (inicio && paso !== 'listo') await api(`/firmas/solicitudes/${inicio.solicitud_id}/cancelar/`, { method: 'POST' }).catch(() => undefined)
+    onClose()
+  }
+
+  const cabecera = <div className="sign-doc-summary"><FileMark type="PDF" color="red" large/><div><strong>{titulo}</strong><span>{inicio ? `Versión ${inicio.resumen.version} · ${inicio.resumen.nombre_archivo}` : 'Documento por firmar'}</span><small>{TIPOS_FIRMA.FES}</small></div></div>
+
+  if (paso === 'listo' && firma) return <Modal titulo="Documento firmado correctamente" onClose={onClose} footer={<>
+    <a className="button secondary" href={urlApi(`/firmas/${firma.id}/comprobante/`)}><Icon name="download" size={17}/><span>Descargar comprobante</span></a>
+    <a className="button secondary" href={urlApi(`/documentos/${documentoId}/descargar/`)}><Icon name="download" size={17}/><span>PDF firmado</span></a>
+    <Button onClick={onClose}>Ver documento</Button></>}>
+    <div className="sdd-resultado ok"><span><Icon name="check" size={28}/></span><p>La firma quedó registrada y el documento está bloqueado.</p></div>
+    <div className="signature-receipt"><div><small>Firmante</small><strong>{firma.firmante.nombre_completo}</strong></div><div><small>Tipo</small><strong>{TIPOS_FIRMA.FES}</strong></div><div><small>Fecha y hora</small><strong>{fechaHora(firma.fecha)}</strong></div><div><small>Código de verificación</small><strong>{firma.codigo_verificacion}</strong></div></div>
+  </Modal>
+
+  if (paso === 'confirmar' && verificacion) return <Modal titulo={verificacion.pregunta} onClose={cancelar} footer={<><Button variant="secondary" onClick={cancelar} disabled={ocupado}>Cancelar</Button><Button icon="shield" onClick={confirmar} disabled={ocupado}>{ocupado ? 'Firmando...' : 'Sí, firmar'}</Button></>}>
+    <Alerta onClose={() => setError('')}>{error}</Alerta>
+    <div className="sdd-resultado aviso"><span><Icon name="warning" size={26}/></span><p>La firma quedará registrada con la fecha, la hora, tu IP y tu usuario. El documento se bloqueará y no podrá editarse. La confirmación vence en <strong>{resta}</strong>.</p></div>
+    {cabecera}
+  </Modal>
+
+  if (paso === 'codigo' && inicio) return <Modal eyebrow="FIRMA ELECTRÓNICA" titulo="Verifica tu identidad" subtitulo={`Enviamos un código de 6 dígitos a ${inicio.correo}.`} onClose={cancelar} footer={<><Button variant="ghost" onClick={cancelar}>Cancelar</Button><Button type="submit" form="form-codigo" icon="arrow" disabled={ocupado || codigo.length !== 6}>Continuar</Button></>}>
+    <form id="form-codigo" onSubmit={verificar} className="sdd-form">
+      <Alerta onClose={() => setError('')}>{error}</Alerta>
+      {cabecera}
+      <label className="sdd-campo"><span>Código de verificación</span><input className="sdd-codigo" autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={codigo} onChange={e => setCodigo(e.target.value.replace(/\D/g, ''))} placeholder="••••••"/></label>
+      <div className="code-help"><span>El código caduca en <strong>{resta}</strong> · {inicio.intentos_permitidos} intentos</span><button type="button" onClick={enviarCodigo} disabled={ocupado}>Reenviar código</button></div>
+      <small className="sdd-ayuda"><Icon name="message" size={12}/> En desarrollo, el correo queda como archivo en <code>backend/correos_dev/</code>.</small>
+    </form>
+  </Modal>
+
+  return <Modal eyebrow="FIRMA ELECTRÓNICA" titulo="Firmar documento" subtitulo="Verifica los datos antes de continuar." onClose={onClose} footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button icon="arrow" onClick={enviarCodigo} disabled={ocupado}>{ocupado ? 'Enviando...' : 'Enviar código a mi correo'}</Button></>}>
+    <Alerta onClose={() => setError('')}>{error}</Alerta>
+    {cabecera}
+    <label className="readonly-field"><span>Tipo de firma</span><div><Icon name="shield" size={16}/><strong>{TIPOS_FIRMA.FES}</strong></div><small>Registra tu identidad, la fecha, la hora y tu dirección IP. Se te pedirá un código enviado a tu correo.</small></label>
+    <div className="signer-identity"><span>Firmante</span><div><Avatar nombre={usuario.nombre_completo} id={usuario.id}/><div><strong>{usuario.nombre_completo}</strong><small>{usuario.email} · Firmante autorizado</small></div><Icon name="check" size={16}/></div></div>
+  </Modal>
+}
+
+/** «Firmar con FEA»: valida las precondiciones en el servidor; el método está por definir (docs/fea.md). */
+export function FirmaFEA({ documentoId, titulo, onClose }: { documentoId: number; titulo: string; onClose: () => void }) {
+  const [estado, setEstado] = useState<'confirmar' | 'resultado'>('confirmar')
+  const [mensaje, setMensaje] = useState('')
+  const [ocupado, setOcupado] = useState(false)
+  const iniciar = async () => {
+    setOcupado(true)
+    try { await api(`/documentos/${documentoId}/firma-fea/iniciar/`, { method: 'POST' }); setMensaje('') } catch (e) { setMensaje(mensajeDe(e)) }
+    setOcupado(false)
+    setEstado('resultado')
+  }
+  if (estado === 'resultado') return <Modal eyebrow="FIRMA ELECTRÓNICA AVANZADA" titulo="Firmar con FEA" onClose={onClose} footer={<Button onClick={onClose}>Entendido</Button>}>
+    <div className="sdd-resultado aviso"><span><Icon name="warning" size={26}/></span><p>{mensaje || 'No se pudo iniciar la firma.'}</p></div>
+    <small className="sdd-ayuda">El documento sigue «Por firmar». El método de firma FEA (manual asistido o integración con el proveedor) se definirá con el cliente.</small>
+  </Modal>
+  return <Modal eyebrow="FIRMA ELECTRÓNICA AVANZADA" titulo="¿Estás seguro de que quieres firmar este documento?" subtitulo={titulo} onClose={onClose} footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button icon="shield" onClick={iniciar} disabled={ocupado}>Continuar</Button></>}>
+    <label className="readonly-field"><span>Tipo de firma</span><div><Icon name="shield" size={16}/><strong>{TIPOS_FIRMA.FEA as string}</strong></div><small>Se firma con el certificado del Firmante FEA designado.</small></label>
+  </Modal>
+}
+
+export const etiquetaFirma = (t: TipoFirma) => TIPOS_FIRMA[t]

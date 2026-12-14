@@ -1,0 +1,181 @@
+'use client'
+
+import { FormEvent, useEffect, useMemo, useState } from 'react'
+import { api } from '../lib/api'
+import { colorTipo, ESTADOS, fecha, tamano } from '../lib/textos'
+import type { Carpeta, DocumentoLista, Estado, Paginado } from '../lib/tipos'
+import { esAdmin, useApp } from '../contexto'
+import { Alerta, Avatar, Button, Cargando, EmptyState, FileMark, Icon, Modal, PageTitle, Paginacion, Status, useAccion, useCarga } from '../ui'
+
+const POR_PAGINA = 20
+const ORDENES: [string, string][] = [
+  ['-fecha_actualizacion', 'Última modificación'], ['titulo', 'Nombre (A-Z)'], ['-titulo', 'Nombre (Z-A)'],
+  ['-fecha_creacion', 'Más recientes'], ['fecha_vencimiento', 'Vencimiento'], ['estado', 'Estado'], ['-tamano', 'Tamaño'],
+]
+
+export type NodoCarpeta = Carpeta & { hijos: NodoCarpeta[] }
+
+export function arbolDe(carpetas: Carpeta[]): NodoCarpeta[] {
+  const nodos = new Map<number, NodoCarpeta>(carpetas.map(c => [c.id, { ...c, hijos: [] }]))
+  const raices: NodoCarpeta[] = []
+  for (const nodo of nodos.values()) {
+    const padre = nodo.padre_visible ? nodos.get(nodo.padre_visible) : undefined
+    if (padre) padre.hijos.push(nodo)
+    else raices.push(nodo)
+  }
+  return raices
+}
+
+export function rutaCarpeta(carpetas: Carpeta[], id?: number | null): string {
+  const porId = new Map(carpetas.map(c => [c.id, c]))
+  const partes: string[] = []
+  let actual = id ? porId.get(id) : undefined
+  while (actual) { partes.unshift(actual.nombre); actual = actual.padre_visible ? porId.get(actual.padre_visible) : undefined }
+  return partes.join(' / ')
+}
+
+function Arbol({ nodos, activa, abiertas, onAbrir, onElegir }: { nodos: NodoCarpeta[]; activa?: number; abiertas: Set<number>; onAbrir: (id: number) => void; onElegir: (id: number) => void }) {
+  return <>{nodos.map(n => <div key={n.id}>
+    <div className={`tree-item ${activa === n.id ? 'active' : ''}`} title={n.nivel_acceso === 'LECTURA' ? 'Solo lectura' : undefined}>
+      <button className="sdd-tree-toggle" onClick={() => onAbrir(n.id)} disabled={!n.hijos.length} aria-label={abiertas.has(n.id) ? 'Contraer' : 'Expandir'}><Icon name="chevron" size={13} className={abiertas.has(n.id) ? 'rotated' : ''}/></button>
+      <button className="sdd-tree-name" onClick={() => onElegir(n.id)}><Icon name="folder" size={17}/><span>{n.nombre}</span>{n.nivel_acceso === 'LECTURA' && <Icon name="eye" size={13}/>}</button>
+    </div>
+    {abiertas.has(n.id) && n.hijos.length > 0 && <div className="tree-children"><Arbol nodos={n.hijos} activa={activa} abiertas={abiertas} onAbrir={onAbrir} onElegir={onElegir}/></div>}
+  </div>)}</>
+}
+
+function ModalCarpeta({ carpeta, padre, onClose, onListo }: { carpeta?: Carpeta; padre?: Carpeta; onClose: () => void; onListo: () => void }) {
+  const [nombre, setNombre] = useState(carpeta?.nombre ?? '')
+  const { ocupado, error, ejecutar } = useAccion()
+  const guardar = async (e: FormEvent) => {
+    e.preventDefault()
+    const ok = await ejecutar(() => carpeta
+      ? api(`/carpetas/${carpeta.id}/`, { method: 'PATCH', json: { nombre } })
+      : api('/carpetas/', { json: { nombre, padre: padre?.id ?? null } }))
+    if (ok) onListo()
+  }
+  return <Modal titulo={carpeta ? 'Renombrar carpeta' : 'Nueva carpeta'} subtitulo={carpeta ? carpeta.nombre : padre ? `Dentro de ${padre.nombre}` : 'En la raíz'} onClose={onClose}
+    footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button type="submit" form="form-carpeta" icon="check" disabled={ocupado || !nombre.trim()}>Guardar</Button></>}>
+    <form id="form-carpeta" onSubmit={guardar} className="sdd-form">
+      <Alerta>{error}</Alerta>
+      <label className="sdd-campo"><span>Nombre</span><input autoFocus value={nombre} onChange={e => setNombre(e.target.value)} maxLength={120}/></label>
+      {!carpeta && <small className="sdd-ayuda">La carpeta hereda los permisos de su carpeta padre.</small>}
+    </form>
+  </Modal>
+}
+
+export type Modo = 'explorar' | 'favoritos' | 'papelera'
+
+export function Documentos({ modo = 'explorar' }: { modo?: Modo }) {
+  const { usuario, ruta, abrirDocumento, ir, avisar } = useApp()
+  const [carpetaId, setCarpetaId] = useState<number | undefined>(ruta.carpetaId)
+  const [abiertas, setAbiertas] = useState<Set<number>>(new Set())
+  const [grid, setGrid] = useState(false)
+  const [buscar, setBuscar] = useState('')
+  const [texto, setTexto] = useState('')
+  const [estados, setEstados] = useState<Estado[]>([])
+  const [orden, setOrden] = useState('-fecha_actualizacion')
+  const [pagina, setPagina] = useState(1)
+  const [filtros, setFiltros] = useState(false)
+  const [seleccion, setSeleccion] = useState<number[]>([])
+  const [modal, setModal] = useState<null | 'nueva' | 'renombrar'>(null)
+  // «Crear carpeta» desde la barra superior abre directamente el formulario.
+  useEffect(() => { if (modo === 'explorar' && ruta.seccion === 'nueva-carpeta') setModal('nueva') }, [ruta, modo])
+  const accion = useAccion()
+
+  const carpetas = useCarga(() => api<Carpeta[]>('/carpetas/arbol/'), [])
+  const lista = useCarga(() => api<Paginado<DocumentoLista>>('/documentos/', {
+    query: {
+      carpeta: modo === 'explorar' ? carpetaId : undefined, incluir_subcarpetas: modo === 'explorar' && carpetaId ? true : undefined,
+      buscar: texto || undefined, estado: estados, orden: texto ? undefined : orden, pagina, por_pagina: POR_PAGINA,
+      favoritos: modo === 'favoritos' ? true : undefined, papelera: modo === 'papelera' ? true : undefined,
+    },
+  }), [carpetaId, texto, estados.join(','), orden, pagina, modo])
+
+  const arbol = useMemo(() => arbolDe(carpetas.datos ?? []), [carpetas.datos])
+  const carpeta = carpetas.datos?.find(c => c.id === carpetaId)
+  const migas = carpeta ? rutaCarpeta(carpetas.datos ?? [], carpeta.id).split(' / ') : []
+  const puedeEditarCarpeta = esAdmin(usuario) || carpeta?.nivel_acceso === 'EDICION'
+  const filas = lista.datos?.results ?? []
+
+  const elegir = (id?: number) => { setCarpetaId(id); setPagina(1); setSeleccion([]); if (id) setAbiertas(a => new Set(a).add(id)) }
+  const alternar = (id: number) => setAbiertas(a => { const n = new Set(a); n.has(id) ? n.delete(id) : n.add(id); return n })
+  const marcar = (id: number) => setSeleccion(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id])
+
+  const masivo = async (tipo: 'papelera' | 'restaurar' | 'favorito') => {
+    const ok = await accion.ejecutar(async () => {
+      for (const id of seleccion) {
+        if (tipo === 'papelera') await api(`/documentos/${id}/papelera/`, { method: 'POST', json: {} })
+        if (tipo === 'restaurar') await api(`/documentos/${id}/restaurar/`, { method: 'POST' })
+        if (tipo === 'favorito') await api(`/documentos/${id}/favorito/`, { method: 'POST' })
+      }
+    })
+    if (ok) avisar(tipo === 'papelera' ? 'Enviado a la papelera.' : tipo === 'restaurar' ? 'Documentos restaurados.' : 'Añadido a favoritos.')
+    setSeleccion([])
+    lista.recargar()
+  }
+
+  const eliminarCarpeta = async () => {
+    if (!carpeta || !window.confirm(`¿Eliminar la carpeta «${carpeta.nombre}»? Solo se puede si está vacía.`)) return
+    const ok = await accion.ejecutar(() => api(`/carpetas/${carpeta.id}/`, { method: 'DELETE' }))
+    if (ok) { avisar('Carpeta eliminada.'); elegir(carpeta.padre_visible ?? undefined); carpetas.recargar() }
+  }
+
+  const titulos: Record<Modo, [string, string]> = {
+    explorar: ['Documentos', 'Explora y gestiona los documentos de las carpetas a las que tienes acceso.'],
+    favoritos: ['Favoritos', 'Los documentos que marcaste con estrella.'],
+    papelera: ['Papelera', 'Documentos enviados a la papelera. Puedes restaurarlos.'],
+  }
+
+  const tabla = <section className="file-area panel">
+    {seleccion.length > 0 ? <div className="bulkbar"><strong>{seleccion.length} seleccionado{seleccion.length > 1 ? 's' : ''}</strong><span/>
+      {modo === 'papelera' ? <Button variant="ghost" icon="refresh" onClick={() => masivo('restaurar')} disabled={accion.ocupado}>Restaurar</Button> : <>
+        {modo !== 'favoritos' && <Button variant="ghost" icon="star" onClick={() => masivo('favorito')} disabled={accion.ocupado}>Favorito</Button>}
+        <Button variant="ghost" icon="trash" onClick={() => masivo('papelera')} disabled={accion.ocupado}>Enviar a papelera</Button></>}
+      <button onClick={() => setSeleccion([])} aria-label="Cancelar selección"><Icon name="close"/></button></div> :
+      <div className="file-toolbar">
+        <form className="mini-search" onSubmit={e => { e.preventDefault(); setTexto(buscar.trim()); setPagina(1) }}><Icon name="search" size={16}/><input value={buscar} onChange={e => setBuscar(e.target.value)} placeholder={carpeta ? `Buscar en ${carpeta.nombre}` : 'Buscar documentos'}/></form>
+        <Button variant="secondary" icon="filter" onClick={() => setFiltros(!filtros)}>Estado {estados.length > 0 && <b className="filter-count">{estados.length}</b>}</Button>
+        <label className="sdd-select-inline"><Icon name="sort" size={15}/><select value={orden} onChange={e => { setOrden(e.target.value); setPagina(1) }} disabled={!!texto} title={texto ? 'Con búsqueda se ordena por relevancia' : undefined}>{ORDENES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
+        <div className="view-toggle"><button className={!grid ? 'active' : ''} onClick={() => setGrid(false)} title="Vista de lista"><Icon name="list" size={17}/></button><button className={grid ? 'active' : ''} onClick={() => setGrid(true)} title="Vista de cuadrícula"><Icon name="grid" size={17}/></button></div>
+      </div>}
+    {filtros && <div className="sdd-chips">{(Object.keys(ESTADOS) as Estado[]).map(e => <label key={e} className={estados.includes(e) ? 'on' : ''}><input type="checkbox" checked={estados.includes(e)} onChange={() => { setEstados(s => s.includes(e) ? s.filter(x => x !== e) : [...s, e]); setPagina(1) }}/>{ESTADOS[e]}</label>)}</div>}
+    {(texto || estados.length > 0) && <div className="active-filters">{texto && <span>Búsqueda: {texto} <button onClick={() => { setTexto(''); setBuscar('') }}>×</button></span>}{estados.map(e => <span key={e}>Estado: {ESTADOS[e]} <button onClick={() => setEstados(s => s.filter(x => x !== e))}>×</button></span>)}<button onClick={() => { setTexto(''); setBuscar(''); setEstados([]) }}>Limpiar filtros</button></div>}
+    <Alerta onClose={() => accion.setError('')}>{accion.error}</Alerta>
+    {lista.cargando ? <Cargando/> : lista.error ? <Alerta>{lista.error}</Alerta> : filas.length === 0 ?
+      <EmptyState icon={modo === 'papelera' ? 'trash' : modo === 'favoritos' ? 'star' : 'file'} title={modo === 'papelera' ? 'La papelera está vacía' : modo === 'favoritos' ? 'Aún no tienes favoritos' : 'No hay documentos aquí'} text={lista.datos?.sugerencias?.join(' ') || (modo === 'explorar' ? 'Sube un documento o elige otra carpeta.' : 'Marca documentos con la estrella desde su detalle.')} action={modo === 'explorar' ? 'Subir documento' : undefined} onAction={() => ir('subir', { carpetaId })}/> :
+      !grid ? <div className="doc-table">
+        <div className="table-row table-head"><input type="checkbox" aria-label="Seleccionar todos" checked={seleccion.length === filas.length} onChange={() => setSeleccion(seleccion.length === filas.length ? [] : filas.map(d => d.id))}/><span>Nombre</span><span>Tipo</span><span>Estado</span><span>Propietario</span><span>Última modificación</span><span>Tamaño</span><i/></div>
+        {filas.map(d => <div className={`table-row ${seleccion.includes(d.id) ? 'selected' : ''}`} key={d.id}>
+          <input type="checkbox" checked={seleccion.includes(d.id)} onChange={() => marcar(d.id)} aria-label={`Seleccionar ${d.titulo}`}/>
+          <button className="table-name" onClick={() => abrirDocumento(d.id)}><FileMark type={d.tipo} color={colorTipo(d.tipo)}/><span><strong>{d.resaltado ? <span dangerouslySetInnerHTML={{ __html: d.resaltado }}/> : d.titulo}{d.firmado && <Icon name="lock" size={12} className="signed-lock"/>}{d.visibilidad === 'RESTRINGIDO' && <em className="sdd-restringido" title="Restringido">Restringido</em>}</strong><small>{d.carpeta.nombre} · {d.categoria.nombre}{d.es_favorito ? ' · ★' : ''}</small></span></button>
+          <span>{d.tipo.toUpperCase()}</span><Status>{d.estado}</Status><span className="table-owner"><Avatar nombre={d.propietario.nombre_completo} id={d.propietario.id}/>{d.propietario.nombre_completo}</span><span>{fecha(d.fecha_actualizacion)}</span><span>{tamano(d.tamano)}</span><button title="Abrir" onClick={() => abrirDocumento(d.id)}><Icon name="chevron"/></button>
+        </div>)}
+      </div> : <div className="doc-grid">{filas.map(d => <button key={d.id} onClick={() => abrirDocumento(d.id)}><div className="grid-preview"><FileMark type={d.tipo} color={colorTipo(d.tipo)} large/>{d.firmado && <span className="grid-signed-lock" title="Los documentos firmados no se pueden modificar"><Icon name="lock" size={13}/></span>}</div><strong>{d.titulo}</strong><div><Status>{d.estado}</Status><small>{tamano(d.tamano)}</small></div></button>)}</div>}
+    <Paginacion pagina={pagina} total={lista.datos?.count ?? 0} porPagina={POR_PAGINA} onCambio={setPagina}/>
+  </section>
+
+  const pestanas = <div className="admin-tabs sdd-doc-tabs">{([['explorar', 'documentos', 'Todos'], ['favoritos', 'favoritos', 'Favoritos'], ['papelera', 'papelera', 'Papelera']] as const).map(([m, pantalla, t]) => <button key={m} className={modo === m ? 'active' : ''} onClick={() => ir(pantalla)}>{t}</button>)}</div>
+
+  if (modo !== 'explorar') return <div className="page document-page"><PageTitle title="Documentos" description={titulos[modo][1]}/>{pestanas}{tabla}</div>
+
+  return <div className="page document-page">
+    <PageTitle title="Documentos" description={titulos.explorar[1]} action={<div className="sdd-acciones">
+      {carpeta && puedeEditarCarpeta && <><Button variant="ghost" icon="edit" onClick={() => setModal('renombrar')}>Renombrar</Button><Button variant="ghost" icon="trash" onClick={eliminarCarpeta}>Eliminar carpeta</Button></>}
+      <Button variant="secondary" icon="folder" onClick={() => setModal('nueva')}>Nueva carpeta</Button>
+      <Button icon="upload" onClick={() => ir('subir', { carpetaId })}>Subir aquí</Button>
+    </div>}/>
+    {pestanas}
+    <div className="breadcrumbs"><span><button onClick={() => elegir(undefined)}>Todos los documentos</button></span>{migas.map((m, i) => <span key={`${m}-${i}`}><Icon name="chevron" size={13}/><button>{m}</button></span>)}</div>
+    <div className="explorer-layout">
+      <aside className="folder-tree panel">
+        <div className="tree-head"><span>CARPETAS</span><button title="Nueva carpeta" onClick={() => setModal('nueva')}><Icon name="plus" size={17}/></button></div>
+        <div className={`tree-item ${!carpetaId ? 'active' : ''}`}><span className="sdd-tree-toggle"/><button className="sdd-tree-name" onClick={() => elegir(undefined)}><Icon name="folder" size={17}/><span>Todos los documentos</span></button></div>
+        {carpetas.cargando ? <Cargando/> : carpetas.error ? <Alerta>{carpetas.error}</Alerta> : <div className="tree-children"><Arbol nodos={arbol} activa={carpetaId} abiertas={abiertas} onAbrir={alternar} onElegir={elegir}/></div>}
+        {carpetas.datos?.length === 0 && <p className="sdd-vacio">No tienes acceso a ninguna carpeta todavía. Pide permisos a un administrador.</p>}
+      </aside>
+      {tabla}
+    </div>
+    {modal && <ModalCarpeta carpeta={modal === 'renombrar' ? carpeta : undefined} padre={modal === 'nueva' ? carpeta : undefined} onClose={() => setModal(null)} onListo={() => { setModal(null); avisar(modal === 'nueva' ? 'Carpeta creada.' : 'Carpeta actualizada.'); carpetas.recargar() }}/>}
+  </div>
+}

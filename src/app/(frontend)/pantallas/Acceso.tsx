@@ -1,0 +1,177 @@
+'use client'
+
+import { FormEvent, ReactNode, useEffect, useState } from 'react'
+import Image from 'next/image'
+import { api, mensajeDe } from '../lib/api'
+import type { EstadoLogin, Usuario } from '../lib/tipos'
+import { Icon } from '../ui'
+
+type Paso = 'credenciales' | 'codigo'
+
+/** Marco de las pantallas de acceso: marca institucional a la izquierda, formulario a la derecha. */
+export function MarcoAcceso({ titulo, subtitulo, paso, children }: { titulo: string; subtitulo?: string; paso?: string; children: ReactNode }) {
+  return <div className="login">
+    <div className="login-fondo" aria-hidden="true"><i/><i/><i/></div>
+    <main className="login-tarjeta">
+      <section className="login-marca">
+        <Image src="/logo-san-miguel.png" alt="Corporación Municipal de San Miguel — Comuna Familia" width={475} height={645} priority className="login-logo"/>
+        <div className="login-sistema">
+          <span className="login-cinta">Sistema de Gestión Documental</span>
+          <p>Documentos, aprobaciones y firma electrónica en un solo lugar.</p>
+        </div>
+      </section>
+      <section className="login-panel">
+        <div className="login-cabeza">
+          {paso && <span className="login-paso">{paso}</span>}
+          <h1>{titulo}</h1>
+          {subtitulo && <p>{subtitulo}</p>}
+        </div>
+        {children}
+        <footer className="login-pie"><Icon name="lock" size={13}/>Conexión segura · Uso exclusivo del personal autorizado</footer>
+      </section>
+    </main>
+  </div>
+}
+
+function ErrorAcceso({ children, onClose }: { children: string; onClose: () => void }) {
+  if (!children) return null
+  return <div className="login-error" role="alert"><Icon name="warning" size={16}/><span>{children}</span><button type="button" onClick={onClose} aria-label="Cerrar"><Icon name="close" size={14}/></button></div>
+}
+
+function Enviar({ ocupado, children, textoOcupado, disabled }: { ocupado: boolean; children: ReactNode; textoOcupado: string; disabled?: boolean }) {
+  return <button type="submit" className="login-boton" disabled={ocupado || disabled}>{ocupado ? <><Icon name="refresh" size={17} className="login-girando"/>{textoOcupado}</> : <>{children}<Icon name="arrow" size={17}/></>}</button>
+}
+
+function CampoCodigo({ valor, onChange }: { valor: string; onChange: (v: string) => void }) {
+  return <label className="login-campo">
+    <span>Código de 6 dígitos</span>
+    <input className="login-codigo" autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={valor} onChange={e => onChange(e.target.value.replace(/\D/g, ''))} placeholder="000000" aria-label="Código de 6 dígitos"/>
+  </label>
+}
+
+export function Login({ onListo }: { onListo: (u: Usuario) => void }) {
+  const [paso, setPaso] = useState<Paso>('credenciales')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [verPassword, setVerPassword] = useState(false)
+  const [codigo, setCodigo] = useState('')
+  const [correo, setCorreo] = useState('')
+  const [espera, setEspera] = useState(0)
+  const [aviso, setAviso] = useState('')
+  const [error, setError] = useState('')
+  const [ocupado, setOcupado] = useState(false)
+
+  // Cuenta regresiva para «Reenviar código».
+  useEffect(() => {
+    if (espera <= 0) return
+    const t = setTimeout(() => setEspera(espera - 1), 1000)
+    return () => clearTimeout(t)
+  }, [espera])
+
+  const continuar = (estado: EstadoLogin) => {
+    if (estado.estado === 'autenticado' && estado.usuario) return onListo(estado.usuario)
+    setCorreo(estado.correo || '')
+    setCodigo('')
+    setEspera(30)
+    setPaso('codigo')
+  }
+
+  const expirada = (err: unknown) => /vencid|expir|inicia sesión/i.test(mensajeDe(err))
+
+  const enviar = async (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
+    setAviso('')
+    setOcupado(true)
+    try {
+      if (paso === 'credenciales') continuar(await api<EstadoLogin>('/auth/login/', { json: { email, password } }))
+      else continuar(await api<EstadoLogin>('/auth/2fa/verificar/', { json: { codigo } }))
+    } catch (err) {
+      setError(mensajeDe(err))
+      if (paso !== 'credenciales' && expirada(err)) setPaso('credenciales')
+    } finally {
+      setOcupado(false)
+    }
+  }
+
+  const reenviar = async () => {
+    setError('')
+    setAviso('')
+    try {
+      const r = await api<{ correo: string }>('/auth/2fa/reenviar/', { method: 'POST' })
+      setCorreo(r.correo)
+      setCodigo('')
+      setEspera(30)
+      setAviso('Te enviamos un código nuevo. El anterior ya no sirve.')
+    } catch (err) {
+      setError(mensajeDe(err))
+      if (expirada(err)) setPaso('credenciales')
+    }
+  }
+
+  const volver = () => { setError(''); setAviso(''); setCodigo(''); setPaso('credenciales') }
+
+  if (paso === 'codigo') return <MarcoAcceso paso="Paso 2 de 2" titulo="Revisa tu correo" subtitulo={`Enviamos un código de 6 dígitos a ${correo || 'tu correo'}. Vence en 10 minutos.`}>
+    <form onSubmit={enviar} className="login-form">
+      <ErrorAcceso onClose={() => setError('')}>{error}</ErrorAcceso>
+      {aviso && <div className="login-aviso" role="status"><Icon name="check" size={16}/><span>{aviso}</span></div>}
+      <CampoCodigo valor={codigo} onChange={setCodigo}/>
+      <Enviar ocupado={ocupado} textoOcupado="Verificando..." disabled={codigo.length !== 6}>Verificar</Enviar>
+      <div className="login-acciones">
+        <button type="button" className="login-enlace" onClick={reenviar} disabled={espera > 0}>{espera > 0 ? `Reenviar código en ${espera} s` : 'Reenviar código'}</button>
+        <button type="button" className="login-enlace" onClick={volver}>Volver</button>
+      </div>
+    </form>
+  </MarcoAcceso>
+
+  return <MarcoAcceso titulo="Bienvenido" subtitulo="Ingresa con tu correo institucional para continuar.">
+    <form onSubmit={enviar} className="login-form">
+      <ErrorAcceso onClose={() => setError('')}>{error}</ErrorAcceso>
+      <label className="login-campo">
+        <span>Correo electrónico</span>
+        <div className="login-input"><Icon name="message" size={17}/><input type="email" autoFocus autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} placeholder="nombre@corporacion.cl" required/></div>
+      </label>
+      <label className="login-campo">
+        <span>Contraseña</span>
+        <div className="login-input"><Icon name="lock" size={17}/><input type={verPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Tu contraseña" required/>
+          <button type="button" className="login-ver" onClick={() => setVerPassword(!verPassword)} aria-label={verPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} title={verPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}><Icon name="eye" size={17}/></button></div>
+      </label>
+      <Enviar ocupado={ocupado} textoOcupado="Ingresando...">Ingresar</Enviar>
+      <p className="login-ayuda">¿Olvidaste tu contraseña? Pide a un administrador que la restablezca.</p>
+    </form>
+  </MarcoAcceso>
+}
+
+export function CambiarPassword({ obligatorio, onListo, onCancelar }: { obligatorio: boolean; onListo: (u: Usuario) => void; onCancelar?: () => void }) {
+  const [actual, setActual] = useState('')
+  const [nueva, setNueva] = useState('')
+  const [repetida, setRepetida] = useState('')
+  const [error, setError] = useState('')
+  const [ocupado, setOcupado] = useState(false)
+  useEffect(() => setError(''), [actual, nueva, repetida])
+
+  const enviar = async (e: FormEvent) => {
+    e.preventDefault()
+    if (nueva !== repetida) return setError('Las contraseñas nuevas no coinciden.')
+    setOcupado(true)
+    try {
+      onListo(await api<Usuario>('/auth/cambiar-password/', { json: { actual, nueva } }))
+    } catch (err) {
+      setError(mensajeDe(err))
+    } finally {
+      setOcupado(false)
+    }
+  }
+
+  return <MarcoAcceso paso={obligatorio ? 'Contraseña temporal' : undefined} titulo="Cambia tu contraseña" subtitulo={obligatorio ? 'Tu contraseña es temporal: debes cambiarla antes de continuar.' : 'Elige una contraseña nueva.'}>
+    <form onSubmit={enviar} className="login-form">
+      <ErrorAcceso onClose={() => setError('')}>{error}</ErrorAcceso>
+      <label className="login-campo"><span>Contraseña actual</span><div className="login-input"><Icon name="lock" size={17}/><input type="password" autoFocus autoComplete="current-password" value={actual} onChange={e => setActual(e.target.value)} required/></div></label>
+      <label className="login-campo"><span>Nueva contraseña</span><div className="login-input"><Icon name="key" size={17}/><input type="password" autoComplete="new-password" value={nueva} onChange={e => setNueva(e.target.value)} required/></div></label>
+      <label className="login-campo"><span>Repite la nueva contraseña</span><div className="login-input"><Icon name="key" size={17}/><input type="password" autoComplete="new-password" value={repetida} onChange={e => setRepetida(e.target.value)} required/></div></label>
+      <p className="login-ayuda">Mínimo 10 caracteres; no puede ser solo números ni parecerse a tus datos.</p>
+      <Enviar ocupado={ocupado} textoOcupado="Guardando...">Guardar contraseña</Enviar>
+      {onCancelar && <button type="button" className="login-enlace" onClick={onCancelar}>{obligatorio ? 'Cerrar sesión' : 'Cancelar'}</button>}
+    </form>
+  </MarcoAcceso>
+}

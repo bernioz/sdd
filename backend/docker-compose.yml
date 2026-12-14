@@ -1,0 +1,25 @@
+# Solo servicios de apoyo para DESARROLLO local (no es la configuración de despliegue).
+# Puertos no estándar para no chocar con instalaciones locales.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: sdd
+      POSTGRES_USER: sdd
+      POSTGRES_PASSWORD: sdd
+    ports:
+      - "5433:5432"
+    volumes:
+      - sdd_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sdd -d sdd"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7
+    ports:
+      - "6380:6379"
+
+volumes:
+  sdd_pgdata:

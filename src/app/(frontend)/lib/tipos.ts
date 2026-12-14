@@ -1,0 +1,124 @@
+// Tipos de la API de Django (ver /api/v1/docs/ en el backend).
+
+export type Paginado<T> = { count: number; next: string | null; previous: string | null; results: T[]; sugerencias?: string[] }
+
+export type Rol = 'ADMIN' | 'FIRMANTE_FEA' | 'FIRMANTE_FES' | 'USUARIO'
+export const ROLES: { valor: Rol; etiqueta: string; descripcion: string }[] = [
+  { valor: 'ADMIN', etiqueta: 'Administrador', descripcion: 'Explora todo, da permisos, ve la auditoría y sube archivos. No firma.' },
+  { valor: 'FIRMANTE_FEA', etiqueta: 'Firmante FEA', descripcion: 'Sube archivos, firma con FES y FEA y ve la lista de usuarios. Es una sola persona.' },
+  { valor: 'FIRMANTE_FES', etiqueta: 'Firmante FES', descripcion: 'Sube archivos y firma con FES.' },
+  { valor: 'USUARIO', etiqueta: 'Usuario', descripcion: 'Sube y crea archivos.' },
+]
+export type AreaResumen = { id: number; nombre: string }
+export type Area = AreaResumen & { activa: boolean; usuarios: number; fecha_creacion: string; fecha_actualizacion: string }
+export type UsuarioDirectorio = {
+  id: number; email: string; nombre_completo: string; rol: Rol; rol_etiqueta: string; area: AreaResumen | null; activo: boolean
+}
+export type Usuario = {
+  id: number; email: string; nombre: string; apellidos: string; nombre_completo: string; rol: Rol; rol_etiqueta: string
+  area: AreaResumen | null
+  es_aprobador: boolean; es_firmante_autorizado: boolean; es_firmante_fea: boolean; permisos: string[]
+  activo: boolean; tiene_2fa: boolean; requiere_2fa: boolean; debe_cambiar_password: boolean
+  ultimo_acceso: string | null; fecha_creacion: string; fecha_actualizacion: string
+}
+export type UsuarioResumen = { id: number; email: string; nombre_completo: string }
+export type Sesion = { autenticado: boolean; mfa_verificado: boolean; usuario: Usuario | null }
+export type EstadoLogin = { estado: 'autenticado' | 'requiere_2fa'; usuario?: Usuario | null; correo?: string }
+
+export type NivelAcceso = 'SIN_ACCESO' | 'LECTURA' | 'EDICION'
+export type Carpeta = {
+  id: number; nombre: string; padre: number | null; padre_visible: number | null; profundidad: number
+  nivel_acceso: NivelAcceso; creada_por: number | null; fecha_creacion: string; fecha_actualizacion: string
+}
+export type Miga = { id: number; nombre: string }
+export type FilaMatriz = {
+  usuario: UsuarioResumen; nivel_explicito: NivelAcceso | null; nivel_efectivo: NivelAcceso
+  por_rol_administrador: boolean; heredado_de: Miga | null
+}
+
+export type TipoFirma = 'SIN_FIRMA' | 'FES' | 'FEA'
+export type Categoria = {
+  id: number; nombre: string; descripcion: string; tiene_regla: boolean; requiere_aprobacion: boolean | null
+  tipo_firma: TipoFirma | null; aprobador: UsuarioResumen | null; activa: boolean; fecha_creacion: string; fecha_actualizacion: string
+}
+export type ReglaCarpeta = { carpeta: number; requiere_aprobacion: boolean; tipo_firma: TipoFirma; aprobador: UsuarioResumen | null; fecha_actualizacion: string }
+export type ReglaCarpetaEstado = { propia: ReglaCarpeta | null; efectiva: ReglaCarpeta | null; heredada_de: Miga | null; nota: string; advertencias: string[] }
+export type ResumenFlujo = {
+  requiere_aprobacion: boolean; tipo_firma: string; aprobador: UsuarioResumen | null; origen: string; origen_nombre: string
+  descripcion: string; solo_pdf: boolean; pasos: { estado: string; etiqueta: string }[]; nota: string
+}
+
+export type Estado = 'BORRADOR' | 'EN_REVISION' | 'CAMBIOS_SOLICITADOS' | 'RECHAZADO' | 'APROBADO' | 'VIGENTE' | 'POR_FIRMAR' | 'FIRMADO' | 'VENCIDO'
+export type Visibilidad = 'PUBLICO' | 'RESTRINGIDO'
+export type DocumentoLista = {
+  id: number; titulo: string; resaltado?: string | null; tipo: string; estado: Estado; estado_etiqueta: string
+  propietario: UsuarioResumen; fecha_actualizacion: string; fecha_creacion: string; tamano: number; numero_version: number
+  firmado: boolean; tipo_firma: TipoFirma; categoria: { id: number; nombre: string }; carpeta: { id: number; nombre: string }
+  etiquetas: string[]; fecha_vencimiento: string | null; visibilidad: Visibilidad; es_favorito: boolean; en_papelera: boolean
+}
+export type Version = {
+  id: number; numero: number; nombre_original: string; extension: string; tipo_mime: string; tamano: number; sha256: string
+  firmada: boolean; sha256_sellado: string; nota_cambios: string
+  flujo: { requiere_aprobacion: boolean; tipo_firma: TipoFirma; aprobador: UsuarioResumen | null; firmante: UsuarioResumen | null; origen: string; origen_id: number | null }
+  creada_por: UsuarioResumen; fecha_creacion: string; es_actual: boolean
+}
+export type AccionFirma = { visible: boolean; habilitado: boolean; codigo: string | null; motivo: string | null }
+export type DocumentoDetalle = DocumentoLista & {
+  version_actual: Version; progreso: { estado: Estado; etiqueta: string; situacion: 'completado' | 'actual' | 'pendiente' }[]
+  migas: Miga[]; mi_nivel_acceso: NivelAcceso; puede_editar: boolean; tiene_versiones_firmadas: boolean; numero_versiones: number
+  fecha_estado: string; resumen_flujo: string; puede_decidir: boolean; puede_firmar: boolean; motivo_no_puede_firmar: string | null
+  acciones_firma: { fes: AccionFirma; fea: AccionFirma }; solicitud_flujo_pendiente: number | null
+}
+export type Actividad = { secuencia: number; fecha: string; actor: string; accion: string; datos: Record<string, unknown> }
+export type Aprobacion = { id: number; version: number; aprobador: UsuarioResumen; decision: string; decision_etiqueta: string; comentario: string; fecha: string }
+export type Integridad = { version: number; sha256_registrado: string; sha256_actual: string | null; integro: boolean; resultado: string; verificado_en?: string }
+
+export type Pendiente = {
+  id: number; titulo: string; estado: string; autor: UsuarioResumen; categoria: string; carpeta: string; numero_version: number
+  tipo_firma: string; aprobador: UsuarioResumen | null; fecha_envio: string; puede_decidir: boolean; motivo_bloqueo: string | null
+}
+export type PorFirmar = {
+  id: number; titulo: string; estado: string; autor: UsuarioResumen; categoria: string; carpeta: string; numero_version: number
+  tipo_firma: TipoFirma; visibilidad: Visibilidad; fecha_envio: string
+}
+export type ResumenFirma = { documento_id: number; titulo: string; version: number; nombre_archivo: string; tipo_firma: string; firmante: string | null }
+export type InicioFirma = { solicitud_id: string; correo: string; expira: string; intentos_permitidos: number; resumen: ResumenFirma }
+export type Verificacion = { token_confirmacion: string; expira: string; pregunta: string; resumen: ResumenFirma }
+export type Firma = {
+  id: number; version: number; firmante: UsuarioResumen; tipo_firma: TipoFirma; metodo: string; metodo_etiqueta: string
+  fecha: string; ip: string | null; codigo_verificacion: string; sha256_original: string; sha256_sellado: string; estado_validez: string
+}
+export type IntegridadFirma = { firma_id: number; version: number; codigo_verificacion: string; integro: boolean; resultado: string; detalle: Record<string, unknown>; verificado_en: string }
+
+export type Solicitud = {
+  id: number; documento: { id: number; titulo: string }; solicitante: UsuarioResumen; motivo: string; requiere_aprobacion: boolean
+  tipo_firma: TipoFirma; aprobador: UsuarioResumen | null; firmante: UsuarioResumen | null; flujo_anterior: Record<string, unknown>
+  estado: 'PENDIENTE' | 'ACEPTADA' | 'RECHAZADA'; estado_etiqueta: string; resuelta_por: UsuarioResumen | null
+  comentario_resolucion: string; fecha_resolucion: string | null; fecha_creacion: string; puede_resolver: boolean
+}
+
+export type Notificacion = {
+  id: number; tipo: string; asunto: string; detalle: string[]; documento: number | null; datos: Record<string, unknown>
+  leida: boolean; fecha_creacion: string; fecha_lectura: string | null
+}
+export type AvisoCertificado = { estado: string; destacado: boolean; proveedor: string | null; fecha_vencimiento: string | null; dias_restantes: number | null; mensaje: string }
+export type Panel = {
+  por_vencer: number; dias_por_vencer: number; vencidos: number; por_aprobar: number | null; por_firmar: number | null
+  notificaciones_no_leidas: number; certificado_fea: AvisoCertificado | null
+}
+
+export type EventoAuditoria = {
+  id: number; secuencia: number; fecha: string; actor: number | null; actor_repr: string; accion: string; objeto_tipo: string
+  objeto_id: string; objeto_repr: string; datos: Record<string, unknown>; ip: string | null; user_agent: string; hash_anterior: string; hash: string
+}
+export type ResultadoVerificacion = { integra: boolean; eventos_verificados: number; primer_error: { secuencia: number; id: number; problema: string } | null }
+
+export type Designacion = {
+  id: number; usuario: UsuarioResumen; vigente: boolean; desde: string; hasta: string | null
+  designado_por: UsuarioResumen | null; revocado_por: UsuarioResumen | null; motivo_revocacion: string
+}
+export type CertificadoFEA = {
+  id: number; titular: UsuarioResumen; proveedor: string; fecha_vencimiento: string; numero_serie: string; observaciones: string
+  vigente: boolean; estado: 'ACTIVO' | 'POR_VENCER' | 'VENCIDO'; dias_restantes: number; registrado_por: UsuarioResumen | null
+  fecha_registro: string; fecha_reemplazo: string | null
+}

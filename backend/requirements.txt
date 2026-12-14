@@ -1,0 +1,12 @@
+Django==5.2.20
+djangorestframework==3.18.3
+drf-spectacular==0.30.0
+django-filter==26.2
+django-environ==0.14.0
+psycopg[binary]==3.3.10
+celery[redis]==5.7.0
+redis==8.2.0
+django-otp==1.8.0
+argon2-cffi==25.1.0
+reportlab==4.4.4
+pikepdf==9.11.0

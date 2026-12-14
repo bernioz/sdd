@@ -26,3 +26,4 @@ logs/
 /data/*
 !/data/.gitkeep
 /media/
+!.env.example

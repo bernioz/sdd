@@ -10,5 +10,16 @@ and adapted to run locally.
   uploads are stored in `media/`. Both are git-ignored.
 - Package manager: pnpm 10 (`corepack pnpm ...` if pnpm isn't installed globally).
 - After changing collections: `pnpm generate:types` and `pnpm generate:importmap`.
-- Frontend: `src/app/(frontend)/` (main UI in `AppClient.tsx`, server actions in `actions.ts`).
+- Frontend: `src/app/(frontend)/`. `AppClient.tsx` is the shell (session, sidebar, header);
+  screens live in `pantallas/`, the Django API client/types in `lib/`. Next rewrites `/api/v1/*`
+  to Django (`DJANGO_API_URL`, default `http://127.0.0.1:8000`). Only «Crear archivo»
+  (`pantallas/CrearArchivo.tsx`) still uses Payload via the server actions in `actions.ts`.
   Payload admin/API: `src/app/(payload)/` — generated, avoid editing.
+
+## Backend Django (`backend/`)
+
+Django 5.2 + DRF + PostgreSQL + Celery/Redis that will replace the Payload backend.
+See `backend/README.md` (setup, `pytest`) and `backend/docs/supuestos.md` (assumptions/risks;
+update it whenever a requirement gap is resolved). Business logic lives in each app's
+`services.py`; every mutating service writes its audit event in the same transaction.
+Work proceeds in phases defined by the user — do not start the next phase unprompted.
