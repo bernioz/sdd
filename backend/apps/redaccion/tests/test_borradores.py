@@ -14,7 +14,7 @@ from apps.documentos.tests.archivos import pdf_real, png
 from apps.documentos.tests.conftest import *  # noqa: F401,F403
 from apps.redaccion.contenido import validar_cuerpo
 from apps.redaccion.models import AnexoBorrador, Borrador
-from apps.redaccion.pdf import generar_pdf
+from apps.redaccion.pdf import generar_pdf, generar_pdf_principal
 
 pytestmark = pytest.mark.django_db
 URL = "/api/v1/borradores/"
@@ -206,6 +206,48 @@ def test_crear_documento_fes_va_al_firmante_elegido(autor, firmante, cliente, co
     assert r.status_code == 201, r.data
     doc = Documento.objects.get(pk=r.data["id"])
     assert doc.estado == Estado.POR_FIRMAR and doc.version_actual.firmante == firmante
+    # La versión guarda dónde va el timbre: página 1, dentro de la hoja oficio, sobre la firma.
+    zona = doc.version_actual.zona_firma
+    assert zona["pagina"] == 0 and zona["alto"] > 60 and 0 < zona["y"] < 935 - zona["alto"]
+
+
+def _streams(contenido):
+    with pikepdf.open(io.BytesIO(contenido)) as pdf:
+        return b"".join(o.read_bytes() for o in pdf.objects if isinstance(o, pikepdf.Stream)), len(pdf.pages)
+
+
+def _datos_firma(**extra):
+    from django.utils import timezone
+
+    from apps.firmas import pdf as fpdf
+
+    return fpdf.DatosFirma(
+        titulo="Oficio", numero_version=1, nombre_original="o.pdf", firmante_nombre="Camilo Sanchez",
+        firmante_correo="c@b.cl", fecha=timezone.now(), ip="1.2.3.4", metodo="Codigo", tipo_firma="FES",
+        sha256_original="a" * 64, codigo_verificacion="SDD-AAAA-BBBB-CCCC", firmante_cargo="Secretario General", **extra,
+    )
+
+
+def test_timbre_sobre_la_firma_con_nombre_y_cargo_sin_pagina_extra(autor):
+    from apps.firmas import pdf as fpdf
+
+    zona = {}
+    original = generar_pdf_principal(Borrador(propietario=autor, titulo="T", materia="M", remitente_nombre="Camilo Sanchez",
+                                    cuerpo=CUERPO), zona)
+    _, paginas = _streams(original)
+    texto, paginas_selladas = _streams(fpdf.sellar(original, _datos_firma(zona_firma=zona)))
+    assert paginas_selladas == paginas  # ya no se agrega la página de firma
+    assert b"FIRMADO ELECTR" in texto and b"Secretario General" in texto and b"SDD-AAAA-BBBB-CCCC" in texto
+
+
+def test_pdf_subido_lleva_solo_la_leyenda_y_zona_invalida_se_ignora():
+    from apps.firmas import pdf as fpdf
+
+    for zona in (None, {"pagina": 9, "x": 0, "y": 0, "ancho": 10, "alto": 10},
+                 {"pagina": 0, "x": 0, "y": 0, "ancho": 99999, "alto": 10}, {"pagina": "x"}):
+        texto, paginas = _streams(fpdf.sellar(pdf_real().read(), _datos_firma(zona_firma=zona)))
+        assert paginas == 2 and b"FIRMADO ELECTR" not in texto
+        assert b"Firmado electr" in texto and b"SDD-AAAA-BBBB-CCCC" in texto
 
 
 def test_crear_documento_exige_los_datos_minimos(autor, cliente):

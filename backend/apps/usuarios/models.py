@@ -82,6 +82,7 @@ class Usuario(AbstractBaseUser):
     email = models.EmailField("correo", max_length=254, unique=True)
     nombre = models.CharField(max_length=100)
     apellidos = models.CharField(max_length=150, blank=True)
+    cargo = models.CharField(max_length=160, blank=True, help_text="Se imprime en el timbre de firma.")
     rol = models.CharField(max_length=20, choices=Rol.choices, default=Rol.USUARIO)
     area = models.ForeignKey(Area, null=True, blank=True, on_delete=models.PROTECT, related_name="usuarios")
     es_aprobador = models.BooleanField(default=False)

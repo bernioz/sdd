@@ -21,5 +21,15 @@ services:
     ports:
       - "6380:6379"
 
+  # Buzón de pruebas: captura TODO el correo que envía Django (no llega a nadie de verdad).
+  # SMTP en localhost:1025 · bandeja web en http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    environment:
+      MP_MAX_MESSAGES: 2000
+
 volumes:
   sdd_pgdata:

@@ -58,7 +58,7 @@ class UsuarioSerializer(serializers.ModelSerializer):
     class Meta:
         model = Usuario
         fields = [
-            "id", "email", "nombre", "apellidos", "nombre_completo", "rol", "rol_etiqueta", "area", "es_aprobador",
+            "id", "email", "nombre", "apellidos", "cargo", "nombre_completo", "rol", "rol_etiqueta", "area", "es_aprobador",
             "es_firmante_autorizado", "es_firmante_fea", "permisos", "activo", "tiene_2fa",
             "requiere_2fa", "debe_cambiar_password", "ultimo_acceso", "fecha_creacion",
             "fecha_actualizacion",
@@ -70,6 +70,7 @@ class UsuarioCrearSerializer(serializers.Serializer):
     email = serializers.EmailField(max_length=254)
     nombre = serializers.CharField(max_length=100)
     apellidos = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
+    cargo = serializers.CharField(max_length=160, required=False, allow_blank=True, default="")
     rol = serializers.ChoiceField(choices=Rol.choices, default=Rol.USUARIO)
     area = serializers.PrimaryKeyRelatedField(queryset=Area.objects.all(), required=False, allow_null=True, default=None)
     es_aprobador = serializers.BooleanField(default=False)
@@ -89,6 +90,7 @@ class UsuarioActualizarSerializer(serializers.Serializer):
     email = serializers.EmailField(max_length=254, required=False)
     nombre = serializers.CharField(max_length=100, required=False)
     apellidos = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    cargo = serializers.CharField(max_length=160, required=False, allow_blank=True)
     rol = serializers.ChoiceField(choices=Rol.choices, required=False)
     area = serializers.PrimaryKeyRelatedField(queryset=Area.objects.all(), required=False, allow_null=True)
     es_aprobador = serializers.BooleanField(required=False)

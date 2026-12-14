@@ -13,6 +13,7 @@ from django.core import mail
 from django.db import DatabaseError, connection, transaction
 from django.utils import timezone
 
+from apps.usuarios.models import Usuario
 from apps.auditoria import acciones
 from apps.auditoria.models import EventoAuditoria
 from apps.carpetas.models import NivelAcceso
@@ -131,11 +132,11 @@ def test_firma_completa_con_evidencia_sello_y_bloqueo(documento, firmante, autor
         with transaction.atomic(), connection.cursor() as cursor:
             cursor.execute("UPDATE documentos_versiondocumento SET nota_cambios = 'x' WHERE id = %s", [version.pk])
 
-    # PDF sellado: páginas originales + página de firma, con el código
+    # PDF sellado: las mismas páginas del original (sin página de firma al final), con el código
     almacen = almacenamiento_privado()
     assert sha256_de_ruta(almacen.path(version.archivo_sellado.name)) == firma.sha256_sellado == version.sha256_sellado
     with pikepdf.open(almacen.path(version.archivo_sellado.name)) as sellado:
-        assert len(sellado.pages) == 3
+        assert len(sellado.pages) == 2  # pdf_real() tiene 2 páginas
         assert str(sellado.docinfo["/SDDCodigoVerificacion"]) == firma.codigo_verificacion
 
     # Auditoría y aviso al autor
@@ -164,8 +165,8 @@ def test_descargas_comprobante_e_integridad(documento, c_firmante, cliente, auto
 
     r = c.get(f"/api/v1/firmas/{firma.pk}/integridad/")
     assert r.data["integro"] is True and r.data["resultado"] == "Íntegro"
-    r = c.get(f"/api/v1/firmas/verificar/{firma.codigo_verificacion}/")
-    assert r.status_code == 200 and r.data["resultado"] == "Íntegro"
+    # Verificar por código: solo administradores (S-141).
+    assert c.get(f"/api/v1/firmas/verificar/{firma.codigo_verificacion}/").status_code == 403
 
 
 def test_integridad_detecta_alteracion(documento, c_firmante, cliente, autor):
@@ -394,7 +395,7 @@ def test_comprobante_e_integridad_requieren_acceso(documento, c_firmante, crear_
     extrano = crear_usuario()
     assert cliente(extrano).get(f"/api/v1/firmas/{firma.pk}/comprobante/").status_code == 404
     assert cliente(extrano).get(f"/api/v1/firmas/{firma.pk}/integridad/").status_code == 404
-    assert cliente(extrano).get(f"/api/v1/firmas/verificar/{firma.codigo_verificacion}/").status_code == 404
+    assert cliente(extrano).get(f"/api/v1/firmas/verificar/{firma.codigo_verificacion}/").status_code == 403
 
 
 def test_acceso_de_admin_a_firmas_de_restringido_queda_auditado(subir, autor, ctx_de, c_firmante, admin, cliente):
@@ -479,3 +480,16 @@ def test_por_firmar_filtra_por_tipo_de_firma(documento, c_firmante):
     assert c_firmante.get("/api/v1/firmas/pendientes/", {"tipo_firma": "FEA"}).data["results"] == []
     _firmar_todo(c_firmante, documento)
     assert c_firmante.get("/api/v1/firmas/pendientes/").data["results"] == []
+
+
+def test_verificar_por_codigo_solo_admin_con_datos_de_la_firma(documento, c_firmante, firmante, admin, cliente):
+    Usuario.objects.filter(pk=firmante.pk).update(cargo="Secretario General")
+    firmante.refresh_from_db()
+    _firmar_todo(c_firmante, documento)
+    firma = Firma.objects.get()
+    assert firma.cargo_firmante == "Secretario General"
+    r = cliente(admin).get(f"/api/v1/firmas/verificar/{firma.codigo_verificacion.lower()}/")
+    assert r.status_code == 200, r.data
+    assert r.data["resultado"] == "Íntegro" and r.data["documento"]["id"] == documento.pk
+    assert r.data["firmante"] == firmante.nombre_completo and r.data["cargo_firmante"] == "Secretario General"
+    assert cliente(admin).get("/api/v1/firmas/verificar/SDD-NOEX-ISTE/").status_code == 404

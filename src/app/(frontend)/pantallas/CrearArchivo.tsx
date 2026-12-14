@@ -61,7 +61,7 @@ export function CreateFilePage() {
   const { usuario, ruta, ir, abrirDocumento, avisar, refrescarPanel } = useApp()
   const inicial = (): DatosBorrador => ({
     formato: 'OFICIO', titulo: '', materia: '', fecha: hoy(), destinatario: '', destinatario_cargo: '',
-    remitente_nombre: usuario.nombre_completo, remitente_cargo: '', remitente_organizacion: 'Corporación Municipal de San Miguel',
+    remitente_nombre: usuario.nombre_completo, remitente_cargo: usuario.cargo ?? '', remitente_organizacion: 'Corporación Municipal de San Miguel',
     distribucion: '', cuerpo: CUERPO_VACIO, carpeta: ruta.carpetaId ?? null, categoria: null, firmante: null, visibilidad: 'PUBLICO',
   })
   const [id, setId] = useState<number | null>(ruta.borradorId ?? null)

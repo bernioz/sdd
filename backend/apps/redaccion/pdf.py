@@ -19,7 +19,7 @@ from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import (
-    Image, KeepTogether, ListFlowable, ListItem, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+    Flowable, Image, KeepTogether, ListFlowable, ListItem, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
 )
 
 from apps.core.errores import ErrorNegocio
@@ -51,6 +51,27 @@ ESTILOS = {
     "celda_titulo": ParagraphStyle("celda_titulo", parent=_BASE, fontName="Helvetica-Bold", fontSize=9.5, leading=12.5),
 }
 ETIQUETAS_MARCA = {"bold": "b", "italic": "i", "underline": "u"}
+ALTO_ZONA_FIRMA = 27 * mm  # espacio en blanco sobre el nombre del firmante, donde va el timbre FES
+
+
+class ZonaFirma(Flowable):
+    """
+    Espacio vacío sobre el bloque de firma. Al dibujarse anota su posición real
+    (página y coordenadas) para que, al firmar, el timbre caiga justo ahí.
+    """
+
+    def __init__(self, ancho, alto, destino):
+        super().__init__()
+        self.width, self.height, self.destino = ancho, alto, destino
+
+    def wrap(self, *_):
+        return self.width, self.height
+
+    def draw(self):
+        x, y = self.canv.absolutePosition(0, 0)
+        self.destino.clear()
+        self.destino.update(pagina=self.canv.getPageNumber() - 1, x=round(x, 2), y=round(y, 2),
+                            ancho=round(self.width, 2), alto=round(self.height, 2))
 
 
 def _txt(valor):
@@ -151,7 +172,8 @@ def _partes(borrador):
     return tabla
 
 
-def generar_pdf_principal(borrador):
+def generar_pdf_principal(borrador, zona_firma=None):
+    """Si se pasa `zona_firma` (dict), se llena con la posición del espacio del timbre."""
     salida = io.BytesIO()
     nombre_doc = "MEMORANDUM" if borrador.formato == Formato.MEMORANDUM else "OFICIO"
     anio = (borrador.fecha.year if borrador.fecha else None) or ""
@@ -175,7 +197,7 @@ def generar_pdf_principal(borrador):
     # Párrafos de primer nivel con sangría de primera línea (12,7 mm, como el modelo);
     # dentro de listas y cuadros, sin sangría.
     historia += _bloques(borrador.cuerpo.get("content", []), ESTILOS["parrafo"], ANCHO_UTIL)
-    firma = [Spacer(1, 22 * mm)] + [
+    firma = [ZonaFirma(ANCHO_UTIL, ALTO_ZONA_FIRMA, zona_firma if zona_firma is not None else {})] + [
         Paragraph(_txt(x), ESTILOS["firma"])
         for x in (borrador.remitente_nombre, borrador.remitente_cargo, borrador.remitente_organizacion) if x
     ]
@@ -201,9 +223,9 @@ def generar_pdf_principal(borrador):
     return salida.getvalue()
 
 
-def generar_pdf(borrador):
+def generar_pdf(borrador, zona_firma=None):
     """PDF final: documento principal + anexos (en orden). Devuelve bytes."""
-    principal = generar_pdf_principal(borrador)
+    principal = generar_pdf_principal(borrador, zona_firma)
     anexos = list(borrador.anexos.all())
     if not anexos:
         return principal

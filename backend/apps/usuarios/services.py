@@ -12,7 +12,7 @@ from apps.core.errores import Conflicto, ErrorNegocio, SinPermiso
 
 from .models import Area, DesignacionFirmanteFEA, Rol, Usuario
 
-CAMPOS_EDITABLES = ("email", "nombre", "apellidos", "rol", "area", "es_aprobador")
+CAMPOS_EDITABLES = ("email", "nombre", "apellidos", "cargo", "rol", "area", "es_aprobador")
 
 
 def _foto(usuario):
@@ -45,7 +45,7 @@ def _hay_otro_admin_activo(usuario):
 
 
 @transaction.atomic
-def crear_usuario(ctx, *, email, nombre, password_temporal, apellidos="", rol=Rol.USUARIO, area=None,
+def crear_usuario(ctx, *, email, nombre, password_temporal, apellidos="", cargo="", rol=Rol.USUARIO, area=None,
                   es_aprobador=False, confirmar_reasignacion=False):
     """
     Crea un usuario con contraseña temporal. Si el perfil es Firmante FEA, se le
@@ -59,6 +59,7 @@ def crear_usuario(ctx, *, email, nombre, password_temporal, apellidos="", rol=Ro
         email=email,
         nombre=nombre,
         apellidos=apellidos,
+        cargo=(cargo or "").strip(),
         # El perfil FEA lo asigna la designación, para mantenerlos sincronizados.
         rol=Rol.FIRMANTE_FES if rol == Rol.FIRMANTE_FEA else rol,
         area=area,

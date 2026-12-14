@@ -15,7 +15,7 @@ export type UsuarioDirectorio = {
   id: number; email: string; nombre_completo: string; rol: Rol; rol_etiqueta: string; area: AreaResumen | null; activo: boolean
 }
 export type Usuario = {
-  id: number; email: string; nombre: string; apellidos: string; nombre_completo: string; rol: Rol; rol_etiqueta: string
+  id: number; email: string; nombre: string; apellidos: string; cargo: string; nombre_completo: string; rol: Rol; rol_etiqueta: string
   area: AreaResumen | null
   es_aprobador: boolean; es_firmante_autorizado: boolean; es_firmante_fea: boolean; permisos: string[]
   activo: boolean; tiene_2fa: boolean; requiere_2fa: boolean; debe_cambiar_password: boolean
@@ -89,6 +89,7 @@ export type Firma = {
   fecha: string; ip: string | null; codigo_verificacion: string; sha256_original: string; sha256_sellado: string; estado_validez: string
 }
 export type IntegridadFirma = { firma_id: number; version: number; codigo_verificacion: string; integro: boolean; resultado: string; detalle: Record<string, unknown>; verificado_en: string }
+export type VerificacionFirma = IntegridadFirma & { documento: { id: number; titulo: string; carpeta: string }; firmante: string; cargo_firmante: string; tipo_firma: string; fecha_firma: string }
 
 export type Solicitud = {
   id: number; documento: { id: number; titulo: string }; solicitante: UsuarioResumen; motivo: string; requiere_aprobacion: boolean

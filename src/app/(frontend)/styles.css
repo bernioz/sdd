@@ -668,3 +668,19 @@ body:has(.login){min-width:0}
 .sdd-destino-resumen>small{flex-basis:100%;display:flex;align-items:center;gap:5px;font-size:11.5px;color:#6b7686}
 .sdd-datos-fila{display:grid;grid-template-columns:minmax(0,2fr) minmax(160px,1fr) minmax(160px,1fr);gap:14px}
 @media(max-width:760px){.sdd-datos-fila{grid-template-columns:1fr}}
+
+/* Administración › Verificar firma */
+.sdd-verificar-form{display:flex;gap:10px;padding:0 20px 16px;max-width:560px}
+.sdd-verificar-form .sdd-input{font-family:ui-monospace,Consolas,monospace;letter-spacing:.5px;text-transform:uppercase}
+.sdd-verificar>.sdd-alerta{margin:0 20px 16px}
+.sdd-verificar-resultado{margin:0 20px 20px;padding:16px 18px;display:flex;gap:14px;align-items:flex-start;border-radius:10px;border:1px solid}
+.sdd-verificar-resultado.bueno{border-color:#bfe5dc;background:#effaf6;color:#17675f}
+.sdd-verificar-resultado.malo{border-color:#f3c7c2;background:#fff5f4;color:#b42318}
+.sdd-verificar-resultado>div{display:flex;flex-direction:column;gap:10px;min-width:0;color:#24343c}
+.sdd-verificar-resultado strong{font-size:15px}
+.sdd-verificar-resultado.bueno strong{color:#17675f}.sdd-verificar-resultado.malo strong{color:#b42318}
+.sdd-verificar-resultado dl{display:grid;grid-template-columns:130px 1fr;gap:6px 14px;margin:0;font-size:13.5px}
+.sdd-verificar-resultado dt{color:#6b7e86;font-weight:600}
+.sdd-verificar-resultado dd{margin:0}
+.sdd-verificar-resultado small{color:#6b7e86;font-size:12px}
+.sdd-verificar-resultado code{font-size:13px;background:#fff;padding:1px 6px;border-radius:4px;border:1px solid #d6e6ea}

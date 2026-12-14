@@ -174,6 +174,9 @@ class VersionDocumento(models.Model):
     origen_flujo_id = models.PositiveIntegerField()
 
     # Firma (se completa en la fase de firmas). Al marcarse firmada, la fila queda bloqueada.
+    # Dónde va el timbre de firma (solo PDFs generados con «Crear archivo»):
+    # {"pagina": índice desde 0, "x", "y", "ancho", "alto": puntos PDF}. null = sin timbre.
+    zona_firma = models.JSONField(null=True, blank=True)
     firmada = models.BooleanField(default=False)
     archivo_sellado = models.FileField(
         storage=almacenamiento_privado, upload_to=ruta_version, max_length=255, null=True, blank=True

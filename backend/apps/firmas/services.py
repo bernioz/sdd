@@ -360,6 +360,7 @@ def _firmar(ctx, doc, solicitud, almacen, escritos):
         firmante_nombre=ctx.actor.nombre_completo, firmante_correo=solicitud.correo, fecha=fecha,
         ip=ctx.ip or "", metodo=MetodoVerificacion.CODIGO_CORREO.label + " + doble factor de la sesión",
         tipo_firma=version.tipo_firma, sha256_original=version.sha256, codigo_verificacion=codigo,
+        firmante_cargo=ctx.actor.cargo, zona_firma=version.zona_firma,
     )
     try:
         with open(ruta, "rb") as f:
@@ -379,7 +380,7 @@ def _firmar(ctx, doc, solicitud, almacen, escritos):
     nombre_comprobante = _guardar(almacen, "comprobantes", comprobante, escritos)
 
     firma = Firma.objects.create(
-        documento=doc, version=version, firmante=ctx.actor, solicitud=solicitud, tipo_firma=version.tipo_firma,
+        documento=doc, version=version, firmante=ctx.actor, cargo_firmante=ctx.actor.cargo, solicitud=solicitud, tipo_firma=version.tipo_firma,
         metodo=MetodoVerificacion.CODIGO_CORREO, correo_verificacion=solicitud.correo, fecha=fecha, ip=ctx.ip,
         user_agent=(ctx.user_agent or "")[:500], sha256_original=version.sha256,
         sha256_sellado=datos.sha256_sellado, codigo_verificacion=codigo, comprobante=nombre_comprobante,

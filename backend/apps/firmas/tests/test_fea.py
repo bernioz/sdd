@@ -68,8 +68,9 @@ def _acciones(c, documento):
 
 # ------------------------------------------------------------ FES sin QR --
 def _texto_paginas(contenido):
+    """Todos los streams del PDF (el sello va en una capa/XObject, no en el contenido de la página)."""
     with pikepdf.open(io.BytesIO(contenido)) as pdf:
-        return b"".join(pikepdf.Page(p).obj.Contents.read_bytes() for p in pdf.pages)
+        return b"".join(o.read_bytes() for o in pdf.objects if isinstance(o, pikepdf.Stream))
 
 
 def test_fes_sin_qr_en_el_pdf_sellado_ni_en_el_comprobante():

@@ -253,3 +253,12 @@ def test_firmante_fea_desactivado_pierde_el_permiso_efectivo(ctx_admin, crear_us
     services.desactivar_usuario(ctx_admin, firmante)
     firmante.refresh_from_db()
     assert firmante.es_firmante_fea is False
+
+
+
+def test_cargo_del_usuario_se_crea_y_se_edita(ctx_admin):
+    u = services.crear_usuario(ctx_admin, email="cargo@ejemplo.cl", nombre="Ana", password_temporal="Temporal-2026!x",
+                               cargo="  Jefa de Finanzas ")
+    assert u.cargo == "Jefa de Finanzas"
+    u = services.actualizar_usuario(ctx_admin, u, cargo="Secretaria General")
+    assert Usuario.objects.get(pk=u.pk).cargo == "Secretaria General"

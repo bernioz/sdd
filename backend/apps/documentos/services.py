@@ -84,7 +84,7 @@ def _guardar_archivo(version, archivo):
     return version.archivo.name
 
 
-def _crear_version(ctx, documento, numero, archivo, validado, flujo, nota_cambios, firmante):
+def _crear_version(ctx, documento, numero, archivo, validado, flujo, nota_cambios, firmante, zona_firma=None):
     version = VersionDocumento(
         documento=documento,
         numero=numero,
@@ -101,6 +101,7 @@ def _crear_version(ctx, documento, numero, archivo, validado, flujo, nota_cambio
         origen_flujo=flujo.origen,
         origen_flujo_id=flujo.origen_id,
         creada_por=ctx.actor,
+        zona_firma=zona_firma,
     )
     _guardar_archivo(version, archivo)
     version.save()
@@ -145,7 +146,7 @@ class _LimpiezaSiFalla:
 
 # ------------------------------------------------------------------ subida --
 def subir_documento(ctx, *, archivo, carpeta, categoria, titulo="", etiquetas=None, fecha_vencimiento=None,
-                    visibilidad=None, firmante=None):
+                    visibilidad=None, firmante=None, zona_firma=None):
     """
     CU-01. El flujo lo decide el sistema por la categoría (o la carpeta); el
     usuario no lo marca (RN-01). El documento nace como versión 1 en Borrador y
@@ -174,7 +175,7 @@ def subir_documento(ctx, *, archivo, carpeta, categoria, titulo="", etiquetas=No
             fecha_vencimiento=fecha_vencimiento,
             visibilidad=visibilidad or Visibilidad.PUBLICO,
         )
-        version = _crear_version(ctx, documento, 1, archivo, validado, flujo, "", firmante)
+        version = _crear_version(ctx, documento, 1, archivo, validado, flujo, "", firmante, zona_firma)
         limpieza.archivos.append(version.archivo.name)
         documento.version_actual = version
         documento.save(update_fields=["version_actual", "fecha_actualizacion"])

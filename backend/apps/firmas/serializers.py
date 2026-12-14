@@ -92,6 +92,17 @@ class IntegridadFirmaSerializer(serializers.Serializer):
     verificado_en = serializers.DateTimeField()
 
 
+
+class VerificacionFirmaSerializer(IntegridadFirmaSerializer):
+    """Verificación por código (pantalla «Verificar firma» del administrador)."""
+
+    documento = serializers.DictField(help_text="{id, titulo, carpeta}")
+    firmante = serializers.CharField()
+    cargo_firmante = serializers.CharField()
+    tipo_firma = serializers.CharField()
+    fecha_firma = serializers.DateTimeField()
+
+
 # ------------------------------------------------------------- certificado FEA --
 class CertificadoFEASerializer(serializers.ModelSerializer):
     titular = UsuarioResumenSerializer(source="designacion.usuario", read_only=True)

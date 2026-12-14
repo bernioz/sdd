@@ -184,7 +184,8 @@ def crear_documento(ctx, borrador, *, etiquetas=None, fecha_vencimiento=None):
     exigir_propietario(ctx, borrador)
     _exigir_completo(borrador)
     flujo = resolver_flujo(borrador.categoria, borrador.carpeta)
-    contenido = generar_pdf(borrador)
+    zona_firma = {}
+    contenido = generar_pdf(borrador, zona_firma)
     nombre = limpiar_nombre(f"{borrador.titulo.strip()}.pdf")
     archivo = SimpleUploadedFile(nombre, contenido, content_type="application/pdf")
 
@@ -193,6 +194,7 @@ def crear_documento(ctx, borrador, *, etiquetas=None, fecha_vencimiento=None):
             ctx, archivo=archivo, carpeta=borrador.carpeta, categoria=borrador.categoria, titulo=borrador.titulo,
             etiquetas=etiquetas, fecha_vencimiento=fecha_vencimiento, visibilidad=borrador.visibilidad,
             firmante=borrador.firmante if flujo.tipo_firma == TipoFirma.FES else None,
+            zona_firma=zona_firma or None,
         )
         registrar_evento(ctx, acciones.BORRADOR_CONVERTIDO, borrador,
                          {"documento_id": documento.pk, "formato": borrador.formato,

@@ -94,6 +94,7 @@ class Firma(models.Model):
     documento = models.ForeignKey("documentos.Documento", on_delete=models.PROTECT, related_name="firmas")
     version = models.OneToOneField("documentos.VersionDocumento", on_delete=models.PROTECT, related_name="firma")
     firmante = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    cargo_firmante = models.CharField(max_length=160, blank=True, help_text="Cargo al momento de firmar (el impreso en el timbre).")
     solicitud = models.OneToOneField(SolicitudFirma, on_delete=models.PROTECT, related_name="firma")
     tipo_firma = models.CharField(max_length=10, choices=TipoFirma.choices)
     metodo = models.CharField(max_length=20, choices=MetodoVerificacion.choices)

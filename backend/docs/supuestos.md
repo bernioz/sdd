@@ -154,7 +154,7 @@ técnica provisional, revisable) o **Riesgo** (requiere validación de seguridad
 ### Fase 5: FEA y certificado del Firmante FEA (HU-04, HU-29 a HU-32, CU-04)
 | # | Supuesto |
 |---|----------|
-| S-111 | **FES sin QR** (indicación del usuario, 09/12/2026). El PDF sellado y el comprobante ya no llevan QR ni URL de verificación (se eliminó `FIRMA_URL_VERIFICACION`). Se mantiene el código `SDD-XXXX-…` impreso, que se puede buscar dentro del sistema (`/firmas/verificar/{codigo}/`, con sesión y acceso). Reemplaza en parte a S-94. |
+| S-111 | **FES sin QR** (indicación del usuario, 09/12/2026). El PDF sellado y el comprobante ya no llevan QR ni URL de verificación (se eliminó `FIRMA_URL_VERIFICACION`). Se mantiene el código `SDD-XXXX-…` impreso, que se puede buscar dentro del sistema (`/firmas/verificar/{codigo}/`; desde el 14/12/2026 solo administradores, S-142). Reemplaza en parte a S-94. El QR queda como idea futura (S-143). |
 | S-112 | **El método de la FEA está por definir** (manual asistido o API del proveedor; el usuario lo conversará con el cliente). «Firmar con FEA» valida las precondiciones de CU-04 y responde `503 fea_no_disponible`. No se implementó la validación con pyHanko; lo que requiere está en `docs/fea.md`. |
 | S-113 | **Botones de firma en la API:** `acciones_firma.fes` y `acciones_firma.fea` (visible, habilitado, código y motivo). Un botón es visible si el documento está Por firmar con ese tipo de firma; administradores y lectores lo ven deshabilitado (HU-29). |
 | S-114 | **Certificado FEA:** se registran sus datos (proveedor, vencimiento y, opcionalmente, número de serie y observaciones), no el archivo (D-03). Solo los administradores lo registran; lo ven los administradores y el Firmante FEA. Renovar deja el anterior en el historial. No se registra un certificado ya vencido. |
@@ -171,9 +171,9 @@ técnica provisional, revisable) o **Riesgo** (requiere validación de seguridad
 | S-120 | «Compartidos conmigo» del diseño original se reemplazó por **Favoritos** (no existe la función de compartir; el acceso se da con permisos por carpeta). Los **comentarios** del diseño se quitaron: no están en las historias de usuario. |
 | S-121 | ~~Reemplazado por S-137 (14/12/2026).~~ **«Crear archivo» (oficios y memorándums) sigue usando Payload** sin cambios: no existe en la API de Django. Lo que se crea ahí no aparece en Documentos. Queda pendiente decidir si se migra. |
 | S-122 | Se quitó el selector de perfil de prueba: la navegación depende del usuario real (rol, aprobador, firmante). |
-| S-123 | En desarrollo, los correos (incluidos los **códigos de firma FES**) se guardan como archivos en `backend/correos_dev/` (`EMAIL_BACKEND` de archivo). |
+| S-123 | ~~En desarrollo, los correos se guardan como archivos en `backend/correos_dev/`.~~ **Reemplazado (14/12/2026, pedido del usuario):** en desarrollo todos los correos (2FA, firma FES, avisos) se envían por SMTP al buzón de pruebas **Mailpit** (`docker compose`, SMTP `localhost:1025`, web `http://localhost:8025`); no sale correo real. El backend de archivo queda como alternativa sin Docker. Mailpit es solo para desarrollo: en producción `EMAIL_*` debe apuntar al servidor SMTP institucional (pendiente de definir). |
 | S-124 | `manage.py crear_datos_prueba` (solo con `DEBUG=True`, idempotente) crea los 4 perfiles (ver S-126), sus áreas, carpetas con permisos, categorías sin aprobación y documentos de ejemplo. No se debe usar en producción. |
-| S-125 | **Código de 2FA fijo en desarrollo** (pedido del usuario, 09/12/2026; ajustado el 14/12/2026 con S-129): con `DEBUG=True` y `MFA_CODIGO_FIJO_DEV=111111`, el código de inicio de sesión que se envía por correo es siempre `111111`. Sin `DEBUG` se ignora y el código es aleatorio. **No afecta a los códigos de firma FES**, que siguen siendo aleatorios. |
+| S-125 | **Código de 2FA fijo en desarrollo** (pedido del usuario, 09/12/2026; ajustado el 14/12/2026 con S-129): con `DEBUG=True` y `MFA_CODIGO_FIJO_DEV=111111`, el código de inicio de sesión que se envía por correo es siempre `111111`. Sin `DEBUG` se ignora y el código es aleatorio. **No afecta a los códigos de firma FES**, que siguen siendo aleatorios. Desde el 14/12/2026 el `.env` local lo deja **vacío** (código aleatorio, leído en Mailpit; ver S-123). |
 
 ### Perfiles, áreas y doble factor por correo (decisión del usuario, 14/12/2026)
 
@@ -196,7 +196,17 @@ técnica provisional, revisable) o **Riesgo** (requiere validación de seguridad
 | S-135 | **El cuerpo es un solo texto continuo** (editor TipTap) con negrita, cursiva, subrayado, listas y cuadros insertados en medio, sin partir el texto. El backend acepta solo esa lista blanca (sin enlaces, imágenes, títulos ni celdas combinadas; máx. 20 cuadros de 60 × 10 y 100.000 caracteres) y reconstruye el contenido validado. |
 | S-136 | **La numeración del oficio/memorándum no está definida**: el PDF dice «N° S/N / año». Pendiente con el cliente: quién asigna el número, si es correlativo por tipo y año, y en qué momento (al crear o al firmar). |
 | S-137 | **«Crear archivo» ya no usa Payload.** Al crear, Django genera el PDF en formato oficio (216 × 330 mm, membrete, referencia, A/DE, cuerpo, firma y distribución) con los anexos al final, y lo sube con el mismo servicio que «Subir archivo» (permiso de Edición en la carpeta, flujo según la categoría, firmante FES si corresponde). El documento queda en la carpeta elegida y el borrador se elimina. Si la subida falla, el borrador se conserva. |
-| S-138 | El remitente se completa por defecto con el nombre de quien redacta (antes era un nombre fijo de ejemplo); se puede cambiar. |
+| S-138 | El remitente se completa por defecto con el nombre (y el cargo, si lo tiene) de quien redacta; se puede cambiar. |
+
+### Sello de la FES y verificación (decisión del usuario, 14/12/2026)
+
+| # | Supuesto |
+|---|----------|
+| S-139 | **Sin página de firma al final del PDF.** El PDF sellado tiene las mismas páginas que el original. La evidencia completa (firmante, correo, IP, método, huellas SHA-256, código) queda en el **comprobante** (PDF aparte, pestaña «Firmas») y en la auditoría. Ley 19.799 no exige una página de firma para la FES. |
+| S-140 | **Marcas visibles de la firma:** (a) **leyenda en el pie de cada página**, en una línea bajo el pie del oficio, con firmante, cargo, fecha y código; (b) **timbre sobre el nombre del firmante** (nombre, cargo, fecha y código), solo en documentos hechos con «Crear archivo»: el generador reserva ese espacio y guarda su posición en la versión (`zona_firma`). En los **PDF subidos** no se sabe dónde va la firma: llevan solo la leyenda. Una zona inválida se ignora. Por ahora hay **un solo firmante** por documento. |
+| S-141 | **Cargo del firmante:** nuevo campo `cargo` en el usuario (lo edita el administrador). Se copia en la firma al firmar (`cargo_firmante`) para que la verificación muestre lo mismo que quedó impreso aunque después cambie. Sin cargo, el timbre y la leyenda lo omiten. |
+| S-142 | **Verificar firma por código: solo administradores** por ahora (pestaña Administración › Verificar firma; `GET /firmas/verificar/{codigo}/` responde 403 a otros perfiles). Muestra documento, firmante, cargo, fecha, tipo e integridad; la consulta queda auditada. |
+| S-143 | **QR de verificación: idea futura, no se implementa** (se mantiene S-111). Requeriría una página de verificación **pública** (sin sesión) y decidir qué datos ve cualquiera que escanee (ver P-08). Si algún día se necesita, se agrega sin cambiar el sello: el QR llevaría el mismo código. |
 
 ## 3. Riesgos que requieren validación
 

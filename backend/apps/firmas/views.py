@@ -20,6 +20,7 @@ from apps.core.errores import SinPermiso
 from . import certificados, fea, reglas, services
 from .models import CertificadoFEA, Firma
 from .serializers import (
+    VerificacionFirmaSerializer,
     CertificadoFEAEstadoSerializer,
     CertificadoFEASerializer,
     RegistrarCertificadoFEASerializer,
@@ -157,11 +158,16 @@ class IntegridadFirmaView(APIView):
 
 
 class VerificarPorCodigoView(APIView):
-    """Busca una firma por el código impreso en el PDF. Exige sesión y acceso al documento."""
+    """
+    Busca una firma por el código impreso en el PDF. Por ahora SOLO administradores
+    (pedido del usuario, 14/12/2026; supuesto S-141). Queda auditado.
+    """
 
-    @extend_schema(responses=IntegridadFirmaSerializer, summary="Verificar una firma por su código de verificación")
+    permission_classes = [EsAdministrador]
+
+    @extend_schema(responses=VerificacionFirmaSerializer, summary="Verificar una firma por su código (administrador)")
     def get(self, request, codigo):
-        firma = Firma.objects.select_related("documento", "documento__carpeta", "version").filter(
+        firma = Firma.objects.select_related("documento", "documento__carpeta", "version", "firmante").filter(
             codigo_verificacion=codigo.strip().upper()
         ).first()
         if firma is None:
@@ -169,11 +175,16 @@ class VerificarPorCodigoView(APIView):
                 {"codigo": "no_encontrado", "mensaje": "No existe una firma con ese código.", "detalles": {}},
                 status=status.HTTP_404_NOT_FOUND,
             )
-        exigir_acceso(request.user, firma.documento)
-        auditar_acceso_admin(Contexto.desde_request(request), firma.documento, "firma_verificar_codigo")
-        return Response(IntegridadFirmaSerializer(
-            services.verificar_integridad_firma(Contexto.desde_request(request), firma)
-        ).data)
+        ctx = Contexto.desde_request(request)
+        auditar_acceso_admin(ctx, firma.documento, "firma_verificar_codigo")
+        datos = services.verificar_integridad_firma(ctx, firma)
+        datos.update(
+            documento={"id": firma.documento_id, "titulo": firma.documento.titulo,
+                       "carpeta": firma.documento.carpeta.nombre},
+            firmante=firma.firmante.nombre_completo, cargo_firmante=firma.cargo_firmante,
+            tipo_firma=firma.get_tipo_firma_display(), fecha_firma=firma.fecha,
+        )
+        return Response(VerificacionFirmaSerializer(datos).data)
 
 
 class ComprobanteView(APIView):

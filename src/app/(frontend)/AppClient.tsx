@@ -127,7 +127,7 @@ function Buscador() {
   </form>
 }
 
-const ADMIN_SECCIONES: [string, IconName][] = [['Usuarios', 'users'], ['Áreas', 'tag'], ['Permisos por carpeta', 'lock'], ['Reglas por categoría', 'tag'], ['Reglas por carpeta', 'folder'], ['Firmante FEA', 'shield']]
+const ADMIN_SECCIONES: [string, IconName][] = [['Usuarios', 'users'], ['Áreas', 'tag'], ['Permisos por carpeta', 'lock'], ['Reglas por categoría', 'tag'], ['Reglas por carpeta', 'folder'], ['Firmante FEA', 'shield'], ['Verificar firma', 'check']]
 
 function BarraSuperior({ onPassword }: { onPassword: () => void }) {
   const { usuario, ruta, ir, panel } = useApp2()

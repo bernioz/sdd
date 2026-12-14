@@ -12,7 +12,7 @@ Requerimientos: `../Historias_de_usuario_y_casos_de_uso.md`. Supuestos y riesgos
 
 ```bash
 cd backend
-docker compose up -d                 # PostgreSQL en :5433, Redis en :6380
+docker compose up -d                 # PostgreSQL :5433, Redis :6380, Mailpit :1025 (SMTP) / :8025 (web)
 python -m venv .venv
 .venv/Scripts/activate               # Windows (en Linux/macOS: source .venv/bin/activate)
 pip install -r requirements-dev.txt
@@ -49,7 +49,8 @@ corepack pnpm dev                          # http://localhost:3000
 ```
 
 `python manage.py crear_datos_prueba` (solo con `DEBUG=True`) crea estos usuarios. Todos piden el código
-de doble factor que llega al correo; en desarrollo (`MFA_CODIGO_FIJO_DEV`) ese código es siempre **`111111`**.
+de doble factor que llega al correo. En desarrollo el código es aleatorio y se lee en Mailpit
+(http://localhost:8025); con `MFA_CODIGO_FIJO_DEV=111111` en `.env` vuelve a ser siempre **`111111`**.
 
 | Usuario | Contraseña | Perfil | Puede |
 |---------|-----------|--------|-------|
@@ -58,8 +59,10 @@ de doble factor que llega al correo; en desarrollo (`MFA_CODIGO_FIJO_DEV`) ese c
 | `fes@sdd.cl` | `Fes2026` | Firmante FES (área Finanzas) | Ver y subir archivos según permisos, firmar con FES. |
 | `usuario@sdd.cl` | `Usuario2026` | Usuario (área Operaciones) | Subir y crear archivos según permisos. |
 
-En desarrollo los correos (códigos de inicio de sesión, avisos y **códigos de firma FES**, que son
-aleatorios) quedan como archivos en `backend/correos_dev/`.
+En desarrollo **todos** los correos (códigos de inicio de sesión, avisos y **códigos de firma FES**) llegan
+al buzón de pruebas **Mailpit**: bandeja web en http://localhost:8025 (SMTP en `localhost:1025`). No sale
+ningún correo real. Sin Docker se puede usar `EMAIL_BACKEND=django.core.mail.backends.filebased.EmailBackend`,
+que los deja como archivos en `backend/correos_dev/`.
 
 ## Pruebas
 
@@ -133,7 +136,8 @@ La lógica de negocio vive en `services.py` (y en `acceso.py` / `autenticacion.p
 | POST | `/firmas/solicitudes/{uuid}/confirmar/` `{token_confirmacion, confirmo: true}` | firmante asignado: firma |
 | POST | `/firmas/solicitudes/{uuid}/cancelar/` | firmante asignado |
 | GET | `/documentos/{id}/firmas/` | Lectura: pestaña «Firmas» (HU-28) |
-| GET | `/firmas/{id}/comprobante/`, `/firmas/{id}/integridad/`, `/firmas/verificar/{codigo}/` | Lectura (el código va impreso en el PDF) |
+| GET | `/firmas/{id}/comprobante/`, `/firmas/{id}/integridad/` | Lectura |
+| GET | `/firmas/verificar/{codigo}/` | administrador (el código va impreso en el timbre y en el pie del PDF) |
 | POST | `/documentos/{id}/firma-fea/iniciar/` | Firmante FEA asignado: «Firmar con FEA». Valida las precondiciones; por ahora responde `503 fea_no_disponible` (ver `docs/fea.md`) |
 | GET / POST | `/firmante-fea/certificado/` | administradores y Firmante FEA / administrador: certificado del Firmante FEA (HU-04, HU-32) |
 | GET | `/aprobaciones/pendientes/` | aprobador (los suyos) / administrador (todos, solo lectura) (HU-20) |
@@ -162,11 +166,11 @@ Con `celery beat`: aviso del certificado FEA a las 08:00 (HU-32), vencimientos d
 
 ## Firma electrónica simple (flujo para el frontend)
 
-1. `POST /documentos/{id}/firma/iniciar/`: el servidor valida que el usuario sea el firmante asignado (no el autor, con permiso) y envía un código de 6 dígitos a su correo. En desarrollo el correo se imprime en la consola del servidor (`EMAIL_BACKEND`).
+1. `POST /documentos/{id}/firma/iniciar/`: el servidor valida que el usuario sea el firmante asignado (no el autor, con permiso) y envía un código de 6 dígitos a su correo. En desarrollo el correo llega a Mailpit (http://localhost:8025).
 2. `POST /firmas/solicitudes/{uuid}/verificar/` con `{"codigo": "123456"}`: devuelve `token_confirmacion` y la pregunta «¿Estás seguro de que quieres firmar este documento?». Un código incorrecto descuenta intentos (`codigo_incorrecto`, `intentos_agotados`).
 3. Solo si la persona pulsa «Sí, firmar»: `POST /firmas/solicitudes/{uuid}/confirmar/` con `{"token_confirmacion": "...", "confirmo": true}`. Sin eso no se firma (`confirmacion_requerida`).
 
-La versión firmada se descarga como PDF sellado (`?original=true` para el original). Parámetros: `FIRMA_*` en `.env.example`.
+La versión firmada se descarga como PDF sellado (`?original=true` para el original): mismas páginas que el original, con una leyenda de firma en el pie de cada página y, si el documento se hizo con «Crear archivo», un timbre con nombre, cargo, fecha y código sobre el nombre del firmante. No se agrega página de firma: la evidencia completa está en el comprobante (`/firmas/{id}/comprobante/`). El cargo sale del campo `cargo` del usuario. Parámetros: `FIRMA_*` en `.env.example`.
 
 ## Reglas que se cumplen en la base de datos
 
