@@ -139,6 +139,14 @@ class Usuario(AbstractBaseUser):
         return self.is_active and self.rol == Rol.FIRMANTE_FEA
 
     @property
+    def puede_aprobar(self):
+        """
+        Supuesto S-148: aprueba quien firma. El aprobador de un documento con
+        firma es su firmante asignado, así que solo los firmantes aprueban.
+        """
+        return self.is_active and (self.es_aprobador or self.rol in ROLES_FIRMANTES)
+
+    @property
     def puede_ver_directorio(self):
         return self.es_admin or self.es_firmante_fea
 
@@ -160,7 +168,7 @@ class Usuario(AbstractBaseUser):
     def permisos(self):
         """Insignias de permisos (HU-02)."""
         lista = []
-        if self.es_aprobador:
+        if self.puede_aprobar:
             lista.append("aprobador")
         if self.es_firmante_autorizado:
             lista.append("firmante_fes")

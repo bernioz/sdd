@@ -98,7 +98,7 @@ def test_aplicacion_impide_cambiar_contenido(subir):
 def test_nueva_version_de_firmado_conserva_la_firmada_y_reinicia_el_flujo(firmado, ctx_admin, admin, cliente):
     documento, v1 = firmado
     documento = services.subir_nueva_version(ctx_admin, documento, archivo=pdf(contenido=PDF + b"v2"), nota_cambios="Corrección")
-    assert documento.estado == E.POR_FIRMAR  # RN-05: la firma se reinicia
+    assert documento.estado == E.EN_REVISION  # RN-05: el flujo se reinicia (S-148: primero la aprobación)
     assert documento.version_actual.numero == 2 and not documento.version_actual.firmada
     v1.refresh_from_db()
     assert v1.firmada and v1.sha256 == VersionDocumento.objects.get(pk=v1.pk).sha256
@@ -107,7 +107,7 @@ def test_nueva_version_de_firmado_conserva_la_firmada_y_reinicia_el_flujo(firmad
         EventoAuditoria.objects.filter(accion=acciones.DOCUMENTO_ESTADO_CAMBIADO).order_by("-secuencia")[:2]
         .values_list("datos__antes", "datos__despues")
     )
-    assert recorrido == [(E.BORRADOR, E.POR_FIRMAR), (E.FIRMADO, E.BORRADOR)]
+    assert recorrido == [(E.BORRADOR, E.EN_REVISION), (E.FIRMADO, E.BORRADOR)]
 
     # La versión firmada sigue disponible y con su contenido original.
     r = cliente(admin).get(f"/api/v1/documentos/{documento.pk}/versiones/1/descargar/")

@@ -69,8 +69,8 @@ export function Avatar({ nombre, id }: { nombre?: string | null; id?: number | n
   return <span className={`avatar ${tono(id)}`}>{iniciales(nombre)}</span>
 }
 
-export function Button({ children, variant = 'primary', icon, onClick, type = 'button', disabled = false, title, form }: { children: ReactNode; variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; icon?: IconName; onClick?: () => void; type?: 'button' | 'submit'; disabled?: boolean; title?: string; form?: string }) {
-  return <button className={`button ${variant}`} onClick={onClick} type={type} disabled={disabled} title={title} form={form}>{icon && <Icon name={icon} size={17}/>}<span>{children}</span></button>
+export function Button({ children, variant = 'primary', icon, onClick, type = 'button', disabled = false, title, form, className }: { children: ReactNode; variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; icon?: IconName; onClick?: () => void; type?: 'button' | 'submit'; disabled?: boolean; title?: string; form?: string; className?: string }) {
+  return <button className={`button ${variant}${className ? ` ${className}` : ''}`} onClick={onClick} type={type} disabled={disabled} title={title} form={form}>{icon && <Icon name={icon} size={17}/>}<span>{children}</span></button>
 }
 
 export function PageTitle({ eyebrow, title, description, action, onVolver }: { eyebrow?: string; title: string; description?: string; action?: ReactNode; onVolver?: () => void }) {

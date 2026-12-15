@@ -96,7 +96,7 @@ def _crear_version(ctx, documento, numero, archivo, validado, flujo, nota_cambio
         nota_cambios=nota_cambios,
         requiere_aprobacion=flujo.requiere_aprobacion,
         tipo_firma=flujo.tipo_firma,
-        aprobador=flujo.aprobador,
+        aprobador=firmante if flujo.requiere_firma else flujo.aprobador,  # S-148: aprueba el firmante
         firmante=firmante,
         origen_flujo=flujo.origen,
         origen_flujo_id=flujo.origen_id,

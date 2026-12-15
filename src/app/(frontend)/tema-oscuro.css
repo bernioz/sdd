@@ -2902,3 +2902,32 @@ html[data-tema="oscuro"] .sdd-timbre-sello span {
 html[data-tema="oscuro"] .sdd-timbre-cargando {
     color: #8794a6
 }
+html[data-tema="oscuro"] .sdd-timbre-barra .button.sdd-timbre-reset {
+    border: 1.5px solid #007c99;
+    background: #1c3a41;
+    color: #a5e0ef
+}
+html[data-tema="oscuro"] .sdd-timbre-barra .button.sdd-timbre-reset svg {
+    color: #88d7ea
+}
+html[data-tema="oscuro"] .sdd-timbre-barra .button.sdd-timbre-reset:hover:not(:disabled) {
+    background: #007c99;
+    color: #fff
+}
+html[data-tema="oscuro"] .sdd-timbre-barra .button.sdd-timbre-reset:hover:not(:disabled) svg {
+    color: #fff
+}
+html[data-tema="oscuro"] .detail-header>button.sdd-volver:first-child {
+    color: #b2d0dc
+}
+html[data-tema="oscuro"] .detail-header>button.sdd-volver:first-child:hover {
+    color: #a5e0ef
+}
+html[data-tema="oscuro"] .sdd-bandeja-tabs em {
+    background: #1c3a41;
+    color: #88d7ea
+}
+html[data-tema="oscuro"] .sdd-bandeja-tabs button.active em {
+    background: #007c99;
+    color: #fff
+}

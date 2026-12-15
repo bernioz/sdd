@@ -141,9 +141,10 @@ def test_aceptar_reinicia_el_flujo_desde_vigente(subir, editor, cliente, admin, 
     assert r.status_code == 200, r.data
     assert r.data["estado"] == EstadoSolicitud.ACEPTADA and r.data["resuelta_por"]["id"] == admin.pk
     d.refresh_from_db()
-    assert d.estado == E.POR_FIRMAR
-    assert _recorrido(d) == [(E.BORRADOR, E.VIGENTE), (E.VIGENTE, E.BORRADOR), (E.BORRADOR, E.POR_FIRMAR)]
+    assert d.estado == E.EN_REVISION  # S-148: con firma, primero aprueba el firmante
+    assert _recorrido(d) == [(E.BORRADOR, E.VIGENTE), (E.VIGENTE, E.BORRADOR), (E.BORRADOR, E.EN_REVISION)]
     version = VersionDocumento.objects.get(pk=d.version_actual_id)
+    assert version.requiere_aprobacion and version.aprobador_id == version.firmante_id
     assert (version.tipo_firma, version.origen_flujo, version.origen_flujo_id) == (TipoFirma.FES, "solicitud", sid)
     cambio = EventoAuditoria.objects.get(accion=acciones.FLUJO_DOCUMENTO_CAMBIADO)
     assert cambio.actor == admin and cambio.datos["motivo"] == "Lo exige el cliente."

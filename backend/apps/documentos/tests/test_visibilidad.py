@@ -97,25 +97,26 @@ def test_aviso_de_documento_restringido_es_neutro(restringido):
 def test_aviso_al_subir_restringido_es_neutro(subir, autor, ctx_de, firmante, emitidas,
                                               django_capture_on_commit_callbacks):
     with django_capture_on_commit_callbacks(execute=True):
-        subir("fes", ctx=ctx_de(autor), titulo=TITULO, visibilidad=Visibilidad.RESTRINGIDO)
+        subir("fes", ctx=ctx_de(autor), titulo=TITULO, visibilidad=Visibilidad.RESTRINGIDO, aprobar=False)
     (tipo, destinatarios, mensaje), = emitidas
-    assert tipo == eventos.DOCUMENTO_POR_FIRMAR and destinatarios == {firmante.pk}
-    assert mensaje["asunto"] == "Tienes un documento por firmar" and TITULO not in str(mensaje)
+    assert tipo == eventos.DOCUMENTO_POR_APROBAR and destinatarios == {firmante.pk}  # S-148: aprueba el firmante
+    assert mensaje["asunto"] == "Tienes un documento por aprobar" and TITULO not in str(mensaje)
 
 
 def test_aviso_de_documento_publico_lleva_el_titulo(subir, autor, ctx_de, emitidas,
                                                     django_capture_on_commit_callbacks):
     with django_capture_on_commit_callbacks(execute=True):
-        subir("fes", ctx=ctx_de(autor), titulo=TITULO)
-    assert emitidas[0][2]["asunto"] == f"Tienes «{TITULO}» por firmar"
+        subir("fes", ctx=ctx_de(autor), titulo=TITULO, aprobar=False)
+    assert emitidas[0][2]["asunto"] == f"Tienes «{TITULO}» por aprobar"
 
 
 # ------------------------------------------------------------- quién sí lo ve --
-def test_participantes_lo_ven_aunque_la_carpeta_no_se_lo_permita(subir, autor, ctx_de, aprobador, firmante,
+def test_participantes_lo_ven_aunque_la_carpeta_no_se_lo_permita(subir, autor, ctx_de, firmante,
                                                                  cliente, cliente_verificado, carpeta, dar_permiso):
-    d = subir("aprobacion_fes", ctx=ctx_de(autor), titulo=TITULO, visibilidad=Visibilidad.RESTRINGIDO)
+    # S-148: con firma, el aprobador es el firmante asignado.
+    d = subir("aprobacion_fes", ctx=ctx_de(autor), titulo=TITULO, visibilidad=Visibilidad.RESTRINGIDO, aprobar=False)
     dar_permiso(autor, carpeta, NivelAcceso.SIN_ACCESO)
-    for c in (cliente(autor), cliente(aprobador), cliente_verificado(firmante)):
+    for c in (cliente(autor), cliente_verificado(firmante)):
         assert c.get(f"{URL}{d.pk}/").status_code == 200
         assert [x["id"] for x in c.get(URL).data["results"]] == [d.pk]
         assert c.get(f"{URL}{d.pk}/descargar/").status_code == 200

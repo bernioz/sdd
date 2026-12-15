@@ -24,7 +24,7 @@ from apps.documentos.models import Documento, VersionDocumento
 from apps.notificaciones import eventos
 
 from .models import EstadoSolicitud, SolicitudCambioFlujo, TipoFirma
-from .services import advertencias_regla, validar_aprobador, validar_regla
+from .services import advertencias_regla, aprobacion_efectiva, validar_aprobador, validar_regla
 
 ORIGEN_SOLICITUD = "solicitud"
 
@@ -51,7 +51,7 @@ def solicitudes_visibles(usuario):
     if usuario.es_admin:
         return qs
     filtro = Q(solicitante=usuario)
-    if usuario.es_aprobador:
+    if usuario.puede_aprobar:
         filtro |= Q(documento__version_actual__aprobador=usuario)
     # Un documento restringido no aparece ni se insinúa para quien no participa en él.
     return qs.filter(filtro).filter(q_visibilidad(usuario, "documento__"))
@@ -127,7 +127,7 @@ def bloqueo_para_resolver(usuario, solicitud):
     """None si `usuario` puede resolver; si no, (código, mensaje)."""
     if not usuario.is_active:
         return "sin_permiso", "Usuario inactivo."
-    asignado = solicitud.documento.version_actual.aprobador_id == usuario.pk and usuario.es_aprobador
+    asignado = solicitud.documento.version_actual.aprobador_id == usuario.pk and usuario.puede_aprobar
     if not (usuario.es_admin or asignado):
         return "sin_permiso", "Solo un administrador o el aprobador del documento puede resolver la solicitud."
     if settings.SEPARACION_FUNCIONES and usuario.pk == solicitud.solicitante_id:
@@ -175,9 +175,10 @@ def aceptar_solicitud(ctx, solicitud, comentario=""):
 
         version = VersionDocumento.objects.get(pk=doc.version_actual_id)
         antes = flujo_de(version)
-        version.requiere_aprobacion = solicitud.requiere_aprobacion
+        version.requiere_aprobacion, version.aprobador = aprobacion_efectiva(  # S-148
+            solicitud.requiere_aprobacion, solicitud.tipo_firma, solicitud.aprobador, solicitud.firmante
+        )
         version.tipo_firma = solicitud.tipo_firma
-        version.aprobador = solicitud.aprobador
         version.firmante = solicitud.firmante
         version.origen_flujo = ORIGEN_SOLICITUD
         version.origen_flujo_id = solicitud.pk

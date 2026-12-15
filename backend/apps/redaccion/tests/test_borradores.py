@@ -205,7 +205,7 @@ def test_crear_documento_fes_va_al_firmante_elegido(autor, firmante, cliente, co
     r = c.post(f"{URL}{bid}/crear-documento/", {}, format="json")
     assert r.status_code == 201, r.data
     doc = Documento.objects.get(pk=r.data["id"])
-    assert doc.estado == Estado.POR_FIRMAR and doc.version_actual.firmante == firmante
+    assert doc.estado == Estado.EN_REVISION and doc.version_actual.firmante == doc.version_actual.aprobador == firmante
     # La versión guarda dónde va el timbre: página 1, dentro de la hoja oficio, sobre la firma.
     zona = doc.version_actual.zona_firma
     assert zona["pagina"] == 0 and zona["alto"] > 60 and 0 < zona["y"] < 935 - zona["alto"]

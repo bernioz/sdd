@@ -4,9 +4,10 @@ import { FormEvent, useEffect, useState } from 'react'
 import { api, blob, mensajeDe, urlApi } from '../lib/api'
 import { accion, APROBACION_VISIBLE, colorTipo, fecha, fechaHora, haceCuanto, hoyISO, tamano, TIPOS_FIRMA, TIPOS_FIRMA_CORTO } from '../lib/textos'
 import type { Actividad, Aprobacion, Carpeta, DocumentoDetalle, Firma, Integridad, IntegridadFirma, Paginado, TipoFirma, UsuarioResumen, Version } from '../lib/tipos'
-import { esAdmin, useApp } from '../contexto'
+import { BANDEJAS, esAdmin, useApp } from '../contexto'
 import { Alerta, Avatar, Button, Cargando, FileMark, Icon, Info, Modal, Status, useAccion, useCarga } from '../ui'
 import { rutaCarpeta } from './Documentos'
+import { ModalDecision } from './Decision'
 import { FirmaFEA, FirmaFES } from './Firmar'
 import { Etiquetas, SelectorFirmante } from './Subir'
 
@@ -51,7 +52,7 @@ function TabInfo({ doc, onEditar }: { doc: DocumentoDetalle; onEditar: () => voi
       <Info label="Creado" value={fechaHora(doc.fecha_creacion)}/><Info label="Última modificación" value={fechaHora(doc.fecha_actualizacion)}/>
       <Info label="Vencimiento" value={fecha(doc.fecha_vencimiento)} warning={!!venceProx}/><Info label="Tu acceso" value={doc.mi_nivel_acceso === 'EDICION' ? 'Edición' : 'Solo lectura'}/></div>
     <div className="info-section"><h3>Flujo</h3>
-      {APROBACION_VISIBLE && <Info label="Aprobación" value={f.requiere_aprobacion ? `Sí · ${f.aprobador?.nombre_completo ?? 'sin aprobador'}` : 'No requiere'}/>}
+      <Info label="Aprobación" value={f.requiere_aprobacion ? `Sí · ${f.aprobador?.nombre_completo ?? 'sin aprobador'}` : 'No requiere'}/>
       <Info label="Firma" value={TIPOS_FIRMA[f.tipo_firma]}/>{f.firmante && <Info label="Firmante asignado" value={f.firmante.nombre_completo}/>}
       <Info label="Regla aplicada" value={f.origen === 'categoria' ? 'Por categoría' : f.origen === 'carpeta' ? 'Por carpeta' : f.origen === 'solicitud' ? 'Cambio de flujo aceptado' : f.origen}/></div>
     <div className="info-section"><h3>Etiquetas</h3><div className="tags">{doc.etiquetas.length ? doc.etiquetas.map(t => <span key={t}>{t}</span>) : <small>Sin etiquetas</small>}</div></div>
@@ -96,11 +97,12 @@ function detalleActividad(a: Actividad) {
 }
 
 function TabAprobaciones({ doc, onSolicitar }: { doc: DocumentoDetalle; onSolicitar: () => void }) {
-  const ap = useCarga(async () => APROBACION_VISIBLE ? api<Aprobacion[]>(`/documentos/${doc.id}/aprobaciones/`) : [], [doc.id, doc.estado])
+  const ap = useCarga(() => api<Aprobacion[]>(`/documentos/${doc.id}/aprobaciones/`), [doc.id, doc.estado])
   return <div className="tab-body">
-    <div className="section-label"><h3>{APROBACION_VISIBLE ? 'Decisiones de aprobación' : 'Flujo del documento'}</h3>{doc.puede_editar && !doc.solicitud_flujo_pendiente && !doc.firmado && <Button variant="secondary" icon="refresh" onClick={onSolicitar}>Solicitar cambio de flujo</Button>}</div>
+    <div className="section-label"><h3>Decisiones de aprobación</h3>{doc.puede_editar && !doc.solicitud_flujo_pendiente && !doc.firmado && <Button variant="secondary" icon="refresh" onClick={onSolicitar}>Solicitar cambio de flujo</Button>}</div>
     {doc.solicitud_flujo_pendiente && <Alerta tipo="info">Hay una solicitud de cambio de flujo pendiente para este documento.</Alerta>}
-    {!APROBACION_VISIBLE ? <p className="sdd-ayuda">Flujo actual: {doc.resumen_flujo}. Si necesitas otro tipo de firma, solicita un cambio de flujo.</p> : ap.cargando ? <Cargando/> : ap.error ? <Alerta>{ap.error}</Alerta> : ap.datos?.length === 0 ? <p className="sdd-vacio">Sin decisiones registradas.</p> :
+    <p className="sdd-ayuda">Flujo actual: {doc.resumen_flujo} Si necesitas otro tipo de firma, solicita un cambio de flujo.</p>
+    {ap.cargando ? <Cargando/> : ap.error ? <Alerta>{ap.error}</Alerta> : ap.datos?.length === 0 ? <p className="sdd-vacio">Sin decisiones registradas.</p> :
       ap.datos?.map(a => <div className="activity" key={a.id}><Avatar nombre={a.aprobador.nombre_completo} id={a.aprobador.id}/><div><p><strong>{a.aprobador.nombre_completo}</strong> · versión {a.version} · <Status>{a.decision_etiqueta}</Status></p>{a.comentario && <blockquote>«{a.comentario}»</blockquote>}<small>{fechaHora(a.fecha)}</small></div></div>)}
   </div>
 }
@@ -192,20 +194,6 @@ function ModalNuevaVersion({ doc, onClose, onListo }: { doc: DocumentoDetalle; o
   </Modal>
 }
 
-function ModalDecision({ doc, onClose, onListo }: { doc: DocumentoDetalle; onClose: () => void; onListo: (d: DocumentoDetalle) => void }) {
-  const [comentario, setComentario] = useState('')
-  const { ocupado, error, setError, ejecutar } = useAccion()
-  const decidir = async (decision: 'aprobar' | 'rechazar' | 'solicitar_cambios') => {
-    if (decision !== 'aprobar' && !comentario.trim()) return setError('Añade un comentario para explicar esta decisión.')
-    let d: DocumentoDetalle | null = null
-    if (await ejecutar(async () => { d = await api<DocumentoDetalle>(`/documentos/${doc.id}/decision/`, { json: { decision, comentario } }) })) onListo(d!)
-  }
-  return <Modal titulo="Decidir aprobación" subtitulo={doc.titulo} onClose={onClose} footer={<><Button variant="danger" onClick={() => decidir('rechazar')} disabled={ocupado}>Rechazar</Button><Button variant="secondary" onClick={() => decidir('solicitar_cambios')} disabled={ocupado}>Solicitar cambios</Button><Button icon="check" onClick={() => decidir('aprobar')} disabled={ocupado}>Aprobar</Button></>}>
-    <div className="sdd-form"><Alerta>{error}</Alerta>
-      <label className="sdd-campo"><span>Comentario (obligatorio para rechazar o pedir cambios)</span><textarea value={comentario} onChange={e => setComentario(e.target.value)} placeholder="Explica tu decisión..."/></label></div>
-  </Modal>
-}
-
 export function ModalSolicitudFlujo({ doc, onClose, onListo }: { doc: DocumentoDetalle; onClose: () => void; onListo: () => void }) {
   const { usuario } = useApp()
   const actual = doc.version_actual.flujo
@@ -258,19 +246,23 @@ export function Detalle() {
     if (ok) actualizar(nuevo!, d.en_papelera ? 'Documento restaurado.' : 'Documento enviado a la papelera.')
   }
   const tabs: Tab[] = ['Información', 'Versiones', 'Actividad', 'Aprobaciones', 'Firmas']
-  const etiquetaTab = (t: Tab) => t === 'Aprobaciones' && !APROBACION_VISIBLE ? 'Flujo' : t
+  const etiquetaTab = (t: Tab) => t
+  // En la revisión (abierto desde «Por revisar y firmar» o mientras decide) no se ofrece enviar a la papelera.
+  const enRevision = !!(ruta.desde && BANDEJAS[ruta.desde]) || d.puede_decidir
 
   return <div className="detail-page">
     <div className="detail-header">
-      <button onClick={() => ir('documentos', { carpetaId: d.carpeta.id })}><Icon name="arrow" className="back-icon"/>Volver a documentos</button>
+      {ruta.desde && BANDEJAS[ruta.desde]
+        ? <button type="button" className="sdd-volver" onClick={() => ir(ruta.desde!)}><Icon name="arrow" size={16}/>Volver a {BANDEJAS[ruta.desde]}</button>
+        : <button type="button" className="sdd-volver" onClick={() => ir('documentos', { carpetaId: d.carpeta.id })}><Icon name="arrow" size={16}/>Volver a documentos</button>}
       <div className="detail-doc-title"><FileMark type={d.tipo} color={colorTipo(d.tipo)}/><div><h1>{d.titulo} {d.firmado && <Icon name="lock" size={14}/>}</h1><span>Versión {d.numero_version} · {d.firmado ? `Firmado ${haceCuanto(d.fecha_estado)}` : `Modificado ${haceCuanto(d.fecha_actualizacion)}`}{d.en_papelera ? ' · En la papelera' : ''}</span></div><Status>{d.estado}</Status></div>
       <div className="detail-actions">
         <a className="button secondary" href={urlApi(`/documentos/${d.id}/descargar/`)}><Icon name="download" size={17}/><span>Descargar</span></a>
 
-        {APROBACION_VISIBLE && d.puede_decidir && <Button icon="check" onClick={() => setModal('decision')}>Decidir aprobación</Button>}
+        {d.puede_decidir && <Button icon="check" onClick={() => setModal('decision')}>Revisar documento</Button>}
         <BotonesFirma doc={d} onFES={() => setModal('fes')} onFEA={() => setModal('fea')}/>
         {d.puede_editar && d.firmado && <Button variant="secondary" icon="plus" onClick={() => setModal('version')}>Crear nueva versión</Button>}
-        {d.puede_editar && <button className="icon-button" title={d.en_papelera ? 'Restaurar' : 'Enviar a la papelera'} onClick={papelera}><Icon name={d.en_papelera ? 'refresh' : 'trash'}/></button>}
+        {d.puede_editar && !enRevision && <button className="icon-button" title={d.en_papelera ? 'Restaurar' : 'Enviar a la papelera'} onClick={papelera}><Icon name={d.en_papelera ? 'refresh' : 'trash'}/></button>}
       </div>
     </div>
     {(accionDoc.error || (d.acciones_firma.fes.visible && !d.acciones_firma.fes.habilitado && d.version_actual.flujo.firmante?.id === usuario.id)) && <div className="sdd-franja"><Alerta onClose={() => accionDoc.setError('')}>{accionDoc.error || d.acciones_firma.fes.motivo}</Alerta></div>}
@@ -288,7 +280,11 @@ export function Detalle() {
     </div>
     {modal === 'editar' && <ModalEditar doc={d} onClose={() => setModal(null)} onListo={n => actualizar(n, 'Información actualizada.')}/>}
     {modal === 'version' && <ModalNuevaVersion doc={d} onClose={() => setModal(null)} onListo={n => actualizar(n, 'Nueva versión subida.')}/>}
-    {modal === 'decision' && <ModalDecision doc={d} onClose={() => setModal(null)} onListo={n => actualizar(n, 'Decisión registrada.')}/>}
+    {modal === 'decision' && <ModalDecision documentoId={d.id} titulo={d.titulo} tipoFirma={d.version_actual.flujo.tipo_firma} onClose={() => setModal(null)}
+      onListo={(n, firmar) => {
+        actualizar(n, n.estado === 'POR_FIRMAR' ? 'Documento aprobado: quedó listo para tu firma.' : 'Decisión registrada.')
+        if (firmar && n.estado === 'POR_FIRMAR') setModal(n.version_actual.flujo.tipo_firma === 'FEA' ? 'fea' : 'fes')
+      }}/>}
     {modal === 'solicitud' && <ModalSolicitudFlujo doc={d} onClose={() => setModal(null)} onListo={() => { setModal(null); avisar('Solicitud enviada.'); doc.recargar() }}/>}
     {modal === 'fes' && <FirmaFES documentoId={d.id} titulo={d.titulo} onClose={() => { setModal(null); doc.recargar() }} onFirmado={() => refrescarPanel()}/>}
     {modal === 'fea' && <FirmaFEA documentoId={d.id} titulo={d.titulo} onClose={() => setModal(null)}/>}

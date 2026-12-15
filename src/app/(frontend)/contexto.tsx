@@ -7,7 +7,10 @@ export type Screen =
   | 'inicio' | 'documentos' | 'subir' | 'crear' | 'detalle' | 'aprobaciones' | 'por-firmar' | 'solicitudes'
   | 'actividad' | 'administracion' | 'papelera' | 'perfil' | 'directorio' | 'borradores'
 
-export type Ruta = { screen: Screen; documentoId?: number; texto?: string; carpetaId?: number; seccion?: string; borradorId?: number }
+export type Ruta = { screen: Screen; documentoId?: number; texto?: string; carpetaId?: number; seccion?: string; borradorId?: number; desde?: Screen }
+
+/** Bandejas de «Pendientes»: el detalle abierto desde ellas vuelve a la bandeja, no a Documentos. */
+export const BANDEJAS: Partial<Record<Screen, string>> = { 'por-firmar': 'Por revisar y firmar', aprobaciones: 'Por revisar y firmar', solicitudes: 'Cambios de flujo' }
 
 export type ContextoApp = {
   usuario: Usuario

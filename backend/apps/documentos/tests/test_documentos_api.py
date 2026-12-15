@@ -274,7 +274,7 @@ def test_no_se_elimina_carpeta_con_documentos(admin, cliente, subir, carpeta):
 
 
 def test_progreso_de_documento_rechazado(admin, cliente, subir, ctx_admin):
-    documento = transicionar(ctx_admin, subir("aprobacion_fes"), Estado.RECHAZADO, motivo="No corresponde")
+    documento = transicionar(ctx_admin, subir("aprobacion_fes", aprobar=False), Estado.RECHAZADO, motivo="No corresponde")
     r = cliente(admin).get(f"{URL}{documento.pk}/")
     assert [(p["estado"], p["situacion"]) for p in r.data["progreso"]] == [
         ("BORRADOR", "completado"), ("EN_REVISION", "completado"), ("RECHAZADO", "actual"),

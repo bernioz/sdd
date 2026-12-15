@@ -30,17 +30,17 @@ def test_tabla_de_transiciones_es_la_de_la_seccion_4():
 
 @pytest.mark.parametrize(
     "categoria, esperado",
-    [("libre", E.VIGENTE), ("aprobacion", E.EN_REVISION), ("fes", E.POR_FIRMAR), ("aprobacion_fes", E.EN_REVISION)],
+    [("libre", E.VIGENTE), ("aprobacion", E.EN_REVISION), ("fes", E.EN_REVISION), ("aprobacion_fes", E.EN_REVISION)],
 )
 def test_al_subir_el_sistema_aplica_el_flujo(subir, categoria, esperado):
-    documento = subir(categoria)
+    documento = subir(categoria, aprobar=False)  # S-148: con firma, primero la aprobación del firmante
     assert documento.estado == esperado
     evento = EventoAuditoria.objects.get(accion=acciones.DOCUMENTO_ESTADO_CAMBIADO, objeto_id=str(documento.pk))
     assert evento.datos["antes"] == E.BORRADOR and evento.datos["despues"] == esperado
 
 
 def test_camino_completo_con_aprobacion_y_firma(subir, ctx_admin, firmar):
-    d = subir("aprobacion_fes")
+    d = subir("aprobacion_fes", aprobar=False)
     d = transicionar(ctx_admin, d, E.APROBADO)
     with pytest.raises(Conflicto, match="requiere firma"):
         transicionar(ctx_admin, d, E.VIGENTE)

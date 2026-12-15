@@ -71,7 +71,10 @@ def test_resumen_de_flujo(admin, usuario, aprobador, ctx_admin, cliente, dar_per
                 format="json").data["categoria"]["id"]
     r = cliente(usuario).get(f"{URL}{pk}/resumen-flujo/", {"carpeta": carpeta.pk})
     assert r.status_code == 200
-    assert r.data["descripcion"] == "Requerirá aprobación y firma electrónica simple (FES)."
+    assert r.data["descripcion"] == (
+        "El firmante asignado lo revisará (aprobar, pedir cambios o rechazar) y luego lo firmará con "
+        "firma electrónica simple (FES)."
+    )
     assert [p["etiqueta"] for p in r.data["pasos"]] == ["Borrador", "En revisión", "Aprobado", "Por firmar", "Firmado"]
     assert r.data["nota"] == "Las reglas las define el administrador." and r.data["solo_pdf"] is True
 

@@ -47,12 +47,12 @@ def describir_flujo(requiere_aprobacion, tipo_firma):
         TipoFirma.FES: "firma electrónica simple (FES)",
         TipoFirma.FEA: "firma electrónica avanzada (FEA)",
     }[tipo_firma]
-    if requiere_aprobacion and firma:
-        return f"Requerirá aprobación y {firma}."
+    if firma and requiere_aprobacion:  # S-148: con firma, siempre la revisa antes el firmante asignado
+        return f"El firmante asignado lo revisará (aprobar, pedir cambios o rechazar) y luego lo firmará con {firma}."
+    if firma:  # solo versiones subidas antes de S-148
+        return f"No requiere aprobación. Requerirá {firma}."
     if requiere_aprobacion:
         return "Requerirá aprobación. No requiere firma."
-    if firma:
-        return f"No requiere aprobación. Requerirá {firma}."
     return "No requiere aprobación ni firma: quedará Vigente al subirlo."
 
 
@@ -229,6 +229,28 @@ def regla_carpeta_efectiva(carpeta):
 
 
 # --------------------------------------------------------------- resolución --
+def aprobacion_efectiva(requiere_aprobacion, tipo_firma, aprobador, firmante):
+    """
+    Supuesto S-148: todo documento con firma pasa antes por la aprobación de
+    su firmante asignado (aprueba, pide cambios o rechaza; al aprobar sigue a
+    firma). Sin firma, manda la regla (aprobación con su aprobador, o nada).
+    Devuelve (requiere_aprobacion, aprobador).
+    """
+    if tipo_firma != TipoFirma.SIN_FIRMA:
+        return True, firmante
+    return bool(requiere_aprobacion), (aprobador if requiere_aprobacion else None)
+
+
+def _flujo(requiere_aprobacion, tipo_firma, aprobador, **origen):
+    con_firma = tipo_firma != TipoFirma.SIN_FIRMA
+    return FlujoResuelto(
+        requiere_aprobacion=bool(requiere_aprobacion) or con_firma,
+        tipo_firma=tipo_firma,
+        aprobador=None if con_firma else aprobador,  # con firma, aprueba el firmante (se asigna al subir)
+        **origen,
+    )
+
+
 def resolver_flujo(categoria, carpeta, *, validar=True):
     """
     Decide el flujo de un documento (RN-01): primero la regla de la categoría;
@@ -236,10 +258,10 @@ def resolver_flujo(categoria, carpeta, *, validar=True):
     ninguna, no se puede subir (supuesto S-02).
     """
     if categoria.tiene_regla:
-        flujo = FlujoResuelto(
-            requiere_aprobacion=categoria.requiere_aprobacion,
-            tipo_firma=categoria.tipo_firma,
-            aprobador=categoria.aprobador,
+        flujo = _flujo(
+            categoria.requiere_aprobacion,
+            categoria.tipo_firma,
+            categoria.aprobador,
             origen=ORIGEN_CATEGORIA,
             origen_id=categoria.pk,
             origen_nombre=categoria.nombre,
@@ -252,15 +274,15 @@ def resolver_flujo(categoria, carpeta, *, validar=True):
                 "regla por defecto. Pide a un administrador que configure una.",
                 codigo="sin_regla_de_flujo",
             )
-        flujo = FlujoResuelto(
-            requiere_aprobacion=regla.requiere_aprobacion,
-            tipo_firma=regla.tipo_firma,
-            aprobador=regla.aprobador,
+        flujo = _flujo(
+            regla.requiere_aprobacion,
+            regla.tipo_firma,
+            regla.aprobador,
             origen=ORIGEN_CARPETA,
             origen_id=regla.carpeta_id,
             origen_nombre=regla.carpeta.nombre,
         )
-    if validar and flujo.requiere_aprobacion:
+    if validar and flujo.requiere_aprobacion and not flujo.requiere_firma:
         try:
             validar_aprobador(flujo.aprobador)
         except ErrorNegocio as exc:

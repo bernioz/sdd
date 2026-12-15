@@ -93,7 +93,7 @@ function UbicarTimbre({ documentoId, onCambio }: { documentoId: number; onCambio
         <span>Página {zona.pagina + 1} de {total}</span>
         <button type="button" onClick={() => mover({ ...zona, pagina: zona.pagina + 1 })} disabled={zona.pagina === total - 1} aria-label="Página siguiente"><Icon name="chevron" size={15}/></button>
       </div>}
-      <button type="button" className="sdd-enlace" onClick={() => mover(vista.zona)} disabled={!movido}>Volver a la posición original</button>
+      <Button variant="secondary" icon="refresh" className="sdd-timbre-reset" onClick={() => mover(vista.zona)} disabled={!movido} title={movido ? 'Devuelve el timbre a su posición por defecto' : 'El timbre ya está en su posición por defecto'}>Volver a la posición original</Button>
     </div>
     <div className="sdd-timbre-marco">
       <div ref={hoja} className="sdd-timbre-hoja" style={{ aspectRatio: `${W} / ${H}`, width: `min(100%, calc(56vh * ${W / H}))` }}

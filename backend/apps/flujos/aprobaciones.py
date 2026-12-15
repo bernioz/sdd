@@ -31,7 +31,7 @@ def bloqueo_para_decidir(usuario, documento):
     version = documento.version_actual
     if documento.estado != Estado.EN_REVISION or documento.en_papelera:
         return NO_EN_REVISION, "El documento no está en revisión."
-    if not (usuario.is_active and usuario.es_aprobador):
+    if not usuario.puede_aprobar:
         return SIN_PERMISO_APROBADOR, "No tienes el permiso Aprobador."
     if version.aprobador_id != usuario.pk:
         nombre = version.aprobador.nombre_completo if version.aprobador else "sin asignar"
@@ -51,7 +51,7 @@ def bandeja(usuario):
     )
     if usuario.es_admin:
         return qs.order_by("fecha_estado")
-    if usuario.es_aprobador:
+    if usuario.puede_aprobar:
         return qs.filter(version_actual__aprobador=usuario).order_by("fecha_estado")
     raise SinPermiso(
         "La bandeja de aprobaciones es solo para aprobadores y administradores.", codigo=SIN_PERMISO_APROBADOR
@@ -94,7 +94,8 @@ def decidir(ctx, documento, decision, comentario=""):
         if decision == Decision.APROBADO:
             siguiente = Estado.POR_FIRMAR if version.requiere_firma else Estado.VIGENTE
             doc = transicionar(ctx, doc, siguiente, motivo="Aprobado: el flujo continúa automáticamente.")
-            avisar_responsables(doc)
+            if version.firmante_id != ctx.actor.pk:  # quien aprueba y firma no necesita el aviso «por firmar»
+                avisar_responsables(doc)
 
         eventos.notificar(  # HU-21, HU-23: el autor recibe la decisión con el comentario
             eventos.DECISION_APROBACION,

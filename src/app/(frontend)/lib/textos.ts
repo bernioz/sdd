@@ -84,5 +84,5 @@ export const hoyISO = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-/** La etapa de aprobación está oculta por ahora (supuesto S-127). Cambiar a true para mostrarla. */
+/** Configurar «Requiere aprobación» en reglas y cambios de flujo (solo documentos sin firma). La aprobación por el firmante sí se muestra (S-148). */
 export const APROBACION_VISIBLE = false

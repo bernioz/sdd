@@ -53,16 +53,24 @@ def test_camino_solo_aprobacion(subir, aprobador, cliente):
 
 
 def test_camino_solo_firma(subir, firmar):
+    """S-148: con firma siempre hay aprobación previa del firmante asignado."""
     d = firmar(subir("fes"))
     assert d.estado == E.FIRMADO
-    assert _recorrido(d) == [(E.BORRADOR, E.POR_FIRMAR), (E.POR_FIRMAR, E.FIRMADO)]
+    assert _recorrido(d) == [
+        (E.BORRADOR, E.EN_REVISION), (E.EN_REVISION, E.APROBADO), (E.APROBADO, E.POR_FIRMAR),
+        (E.POR_FIRMAR, E.FIRMADO),
+    ]
 
 
-def test_camino_aprobacion_y_firma(subir, aprobador, cliente, firmar, notificaciones):
-    d = subir("aprobacion_fes")
-    r = _decidir(cliente(aprobador), d, "aprobar", "Conforme.")
+def test_camino_aprobacion_y_firma(subir, aprobador, firmante, cliente, cliente_verificado, firmar, notificaciones):
+    d = subir("aprobacion_fes", aprobar=False)
+    assert d.version_actual.aprobador == firmante  # S-148: el aprobador de la regla no aplica si hay firma
+    r = _decidir(cliente(aprobador), d, "aprobar")
+    assert r.status_code == 404  # ni siquiera participa del documento
+    r = _decidir(cliente_verificado(firmante), d, "aprobar", "Conforme.")
     assert r.data["estado"] == E.POR_FIRMAR
-    assert any(n[0] == eventos.DOCUMENTO_POR_FIRMAR for n in notificaciones)
+    # Quien aprobó es quien firma: no recibe además el aviso «por firmar».
+    assert not any(n[0] == eventos.DOCUMENTO_POR_FIRMAR for n in notificaciones)
     d = firmar(d)
     assert _recorrido(d) == [
         (E.BORRADOR, E.EN_REVISION), (E.EN_REVISION, E.APROBADO), (E.APROBADO, E.POR_FIRMAR),
@@ -180,17 +188,22 @@ def test_decision_invalida(subir, aprobador, cliente):
 
 
 # ------------------------------------------------- bandeja y acceso implícito --
-def test_bandeja(subir, aprobador, admin, crear_usuario, cliente):
-    primero, segundo = subir("aprobacion"), subir("aprobacion_fes")
+def test_bandeja(subir, aprobador, admin, crear_usuario, cliente, cliente_verificado, firmante):
+    primero, segundo = subir("aprobacion"), subir("aprobacion", titulo="Segundo")
+    con_firma = subir("aprobacion_fes", aprobar=False)
     subir("libre")
     otro = crear_usuario(es_aprobador=True)
 
     r = cliente(aprobador).get("/api/v1/aprobaciones/pendientes/")
     assert [f["id"] for f in r.data["results"]] == [primero.pk, segundo.pk]  # orden de llegada
+    # S-148: el documento con firma lo aprueba su firmante, aunque no tenga marcado «Aprobador».
+    r_firmante = cliente_verificado(firmante).get("/api/v1/aprobaciones/pendientes/")
+    assert [f["id"] for f in r_firmante.data["results"]] == [con_firma.pk]
+    assert r_firmante.data["results"][0]["puede_decidir"] is True
     assert r.data["results"][0]["puede_decidir"] is True
 
     r = cliente(admin).get("/api/v1/aprobaciones/pendientes/")
-    assert len(r.data["results"]) == 2
+    assert len(r.data["results"]) == 3
     assert r.data["results"][0]["puede_decidir"] is False  # el admin ve, pero no decide (C-02)
 
     assert cliente(otro).get("/api/v1/aprobaciones/pendientes/").data["results"] == []
@@ -222,7 +235,7 @@ def test_historial_de_decisiones(subir, aprobador, cliente, ctx_admin, admin):
 
 def test_resumen_del_flujo_en_el_detalle(subir, admin, cliente):
     r = cliente(admin).get(f"{URL}{subir('aprobacion_fes').pk}/")
-    assert "aprobación" in r.data["resumen_flujo"].lower()
+    assert "revisará" in r.data["resumen_flujo"].lower()  # S-148: lo revisa (aprueba) el firmante
     assert "fes" in r.data["resumen_flujo"].lower() or "simple" in r.data["resumen_flujo"].lower()
 
 

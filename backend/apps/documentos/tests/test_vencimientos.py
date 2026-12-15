@@ -139,7 +139,7 @@ def test_panel_cuenta_solo_lo_visible(subir, autor, ctx_de, crear_usuario, carpe
     _vence(subir("libre", ctx=ctx_de(autor), visibilidad="RESTRINGIDO"), 5)
     vencido = _vence(subir("libre", ctx=ctx_de(autor)), -1)
     vencimientos.procesar_vencidos()
-    subir("fes", ctx=ctx_de(autor))
+    subir("fes", ctx=ctx_de(autor), aprobar=False)  # espera la aprobación del firmante (S-148)
 
     del_autor = cliente(autor).get("/api/v1/panel/").data
     assert del_autor["por_vencer"] == 2 and del_autor["vencidos"] == 1 and del_autor["dias_por_vencer"] == 30
@@ -148,5 +148,6 @@ def test_panel_cuenta_solo_lo_visible(subir, autor, ctx_de, crear_usuario, carpe
 
     del_lector = cliente(lector).get("/api/v1/panel/").data
     assert del_lector["por_vencer"] == 1 and del_lector["vencidos"] == 1  # el restringido no se cuenta
-    assert cliente_verificado(firmante).get("/api/v1/panel/").data["por_firmar"] == 1
+    del_firmante = cliente_verificado(firmante).get("/api/v1/panel/").data
+    assert del_firmante["por_aprobar"] == 1 and del_firmante["por_firmar"] == 0
     assert vencido.pk

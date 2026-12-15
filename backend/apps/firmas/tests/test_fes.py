@@ -470,7 +470,7 @@ def test_nueva_version_de_un_firmado_conserva_la_firmada(documento, c_firmante, 
     _firmar_todo(c_firmante, documento)
     documento.refresh_from_db()
     d = documentos.subir_nueva_version(ctx_de(autor), documento, archivo=pdf_real())
-    assert d.estado == E.POR_FIRMAR and d.version_actual.numero == 2 and not d.version_actual.firmada
+    assert d.estado == E.EN_REVISION and d.version_actual.numero == 2 and not d.version_actual.firmada
     assert VersionDocumento.objects.get(documento=d, numero=1).firmada
 
 

@@ -65,16 +65,18 @@ def dar_permiso(ctx_admin):
 @pytest.fixture
 def subir(ctx_admin, carpeta, categorias, firmante):
     """
-    subir(categoria="libre", ctx=None, carpeta=None, archivo=None, **metadatos) -> Documento.
+    subir(categoria="libre", ctx=None, carpeta=None, archivo=None, aprobar=True, **metadatos) -> Documento.
     Si la regla exige FES y no se indica, el firmante es el fixture `firmante`.
+    Con firma, el documento queda En revisión hasta que su firmante lo aprueba
+    (S-148); con `aprobar=True` (por defecto) se aprueba aquí y queda Por firmar.
     """
 
-    def _subir(categoria="libre", ctx=None, carpeta_destino=None, archivo=None, **extra):
+    def _subir(categoria="libre", ctx=None, carpeta_destino=None, archivo=None, aprobar=True, **extra):
         cat = Categoria.objects.get(pk=(categorias[categoria] if isinstance(categoria, str) else categoria).pk)
         destino = carpeta_destino or carpeta
         if flujos.resolver_flujo(cat, destino, validar=False).tipo_firma == TipoFirma.FES and "firmante" not in extra:
             extra["firmante"] = firmante
-        return services.subir_documento(
+        doc = services.subir_documento(
             ctx or ctx_admin,
             archivo=archivo or pdf(),
             carpeta=carpeta_destino or carpeta,
@@ -82,8 +84,20 @@ def subir(ctx_admin, carpeta, categorias, firmante):
             categoria=cat,
             **extra,
         )
+        return aprobar_por_firmante(doc) if aprobar else doc
 
     return _subir
+
+
+def aprobar_por_firmante(documento):
+    """Si el documento con firma espera la aprobación de su firmante (S-148), la da y queda Por firmar."""
+    from apps.flujos.aprobaciones import decidir
+
+    documento = Documento.objects.select_related("version_actual").get(pk=documento.pk)
+    version = documento.version_actual
+    if documento.estado == Estado.EN_REVISION and version.requiere_firma and version.aprobador_id == version.firmante_id:
+        documento, _ = decidir(Contexto(actor=version.firmante, ip="10.2.2.3"), documento, "APROBADO")
+    return documento
 
 
 @pytest.fixture

@@ -5,13 +5,13 @@ import Image from 'next/image'
 import { alPerderSesion, api, mensajeDe } from './lib/api'
 import { haceCuanto } from './lib/textos'
 import type { Notificacion, Paginado, Panel, Sesion, Usuario } from './lib/tipos'
-import { Contexto, esAdmin, esFirmante, useApp as useApp2, type ContextoApp, type Ruta, type Screen } from './contexto'
+import { BANDEJAS, Contexto, esAdmin, esFirmante, useApp as useApp2, type ContextoApp, type Ruta, type Screen } from './contexto'
 import { Avatar, Cargando, Icon, useDesplegable, type IconName } from './ui'
 import { CambiarPassword, Login, MarcoAcceso } from './pantallas/Acceso'
 import { Administracion, Directorio } from './pantallas/Administracion'
 import { Borradores } from './pantallas/Borradores'
 import { Auditoria } from './pantallas/Auditoria'
-import { Aprobaciones, PorFirmarPantalla, Solicitudes } from './pantallas/Bandejas'
+import { PorFirmarPantalla, Solicitudes } from './pantallas/Bandejas'
 import { CreateFilePage } from './pantallas/CrearArchivo'
 import { Detalle } from './pantallas/Detalle'
 import { Documentos } from './pantallas/Documentos'
@@ -147,14 +147,16 @@ const ADMIN_SECCIONES: [string, IconName][] = [['Usuarios', 'users'], ['Áreas',
 
 function BarraSuperior({ onPassword }: { onPassword: () => void }) {
   const { usuario, ruta, ir, panel } = useApp2()
-  const s = ruta.screen
-  // La aprobación está oculta por ahora (supuesto S-127): no se muestra «Por aprobar».
+  // Un documento abierto desde una bandeja de Pendientes marca esa bandeja en el menú.
+  const s = ruta.screen === 'detalle' && ruta.desde ? ruta.desde : ruta.screen
+  // S-148: el firmante asignado revisa (aprueba) y luego firma, todo en «Por revisar y firmar».
   const firmante = esFirmante(usuario)
+  const porRevisarYFirmar = (panel?.por_aprobar ?? 0) + (panel?.por_firmar ?? 0)
   const pendientes: Opcion[] = [
-    ...(firmante ? [{ etiqueta: 'Por firmar', icono: 'shield' as IconName, accion: () => ir('por-firmar'), contador: panel?.por_firmar, activa: s === 'por-firmar' }] : []),
+    ...(firmante ? [{ etiqueta: 'Por revisar y firmar', icono: 'shield' as IconName, accion: () => ir('por-firmar'), contador: porRevisarYFirmar, activa: s === 'por-firmar' || s === 'aprobaciones' }] : []),
     { etiqueta: 'Cambios de flujo', icono: 'refresh', accion: () => ir('solicitudes'), activa: s === 'solicitudes' },
   ]
-  const totalPendientes = firmante ? panel?.por_firmar ?? 0 : 0
+  const totalPendientes = firmante ? porRevisarYFirmar : 0
   const documentos: Opcion[] = [
     { etiqueta: 'Explorar y buscar', icono: 'folder', accion: () => ir('documentos'), activa: ['documentos', 'papelera', 'detalle'].includes(s) && ruta.seccion !== 'nueva-carpeta' },
     { etiqueta: 'Subir archivo', icono: 'upload', accion: () => ir('subir'), activa: s === 'subir', separar: true },
@@ -202,8 +204,8 @@ function Pantalla({ ruta }: { ruta: Ruta }) {
     case 'crear': return <CreateFilePage key={ruta.borradorId ?? 'nuevo'}/>
     case 'borradores': return <Borradores/>
     case 'detalle': return <Detalle key={ruta.documentoId}/>
-    case 'aprobaciones': return <Aprobaciones/>
-    case 'por-firmar': return <PorFirmarPantalla/>
+    case 'aprobaciones': return <PorFirmarPantalla key="revisar"/>
+    case 'por-firmar': return <PorFirmarPantalla key={ruta.seccion ?? 'por-firmar'}/>
     case 'solicitudes': return <Solicitudes/>
     case 'actividad': return <Auditoria/>
     case 'administracion': return <Administracion key={ruta.seccion ?? ''}/>
@@ -265,7 +267,10 @@ export default function App() {
 
   const contexto = useMemo<ContextoApp | null>(() => usuario ? {
     usuario, ruta, ir, avisar, panel, refrescarPanel, cerrarSesion,
-    abrirDocumento: (id: number) => ir('detalle', { documentoId: id }),
+    abrirDocumento: (id: number) => {
+      const origen = ruta.screen === 'detalle' ? ruta.desde : ruta.screen
+      ir('detalle', { documentoId: id, desde: origen && BANDEJAS[origen] ? origen : undefined })
+    },
   } : null, [usuario, ruta, ir, avisar, panel, refrescarPanel, cerrarSesion])
 
   const toasts: ReactNode = <div className="sdd-toasts" aria-live="polite">{avisos.map(a => <div key={a.id} className={`sdd-toast ${a.tipo}`}><Icon name={a.tipo === 'ok' ? 'check' : 'warning'} size={16}/><span>{a.texto}</span></div>)}</div>

@@ -713,4 +713,16 @@ body:has(.login){min-width:0}
 .sdd-timbre-sello strong{font-size:1.15em}
 .sdd-timbre-sello span{font-size:1em;color:#4a6370}
 .sdd-timbre-cargando{display:block;padding:24px;color:#68778c;font-size:12px;text-align:center}
-.sdd-timbre-barra .sdd-enlace:disabled{opacity:.45;cursor:default;text-decoration:none}
+.sdd-timbre-barra .button.sdd-timbre-reset{height:40px;padding:0 16px;border:1.5px solid #007c99;border-radius:9px;background:#e6f6fa;color:#00556b;font-size:13px;font-weight:700}
+.sdd-timbre-barra .button.sdd-timbre-reset svg{color:#007c99}
+.sdd-timbre-barra .button.sdd-timbre-reset:hover:not(:disabled){background:#007c99;color:#fff}
+.sdd-timbre-barra .button.sdd-timbre-reset:hover:not(:disabled) svg{color:#fff}
+.sdd-timbre-barra .button.sdd-timbre-reset:disabled{opacity:.6;cursor:default}
+/* «Volver» en la cabecera del detalle: mismo botón, sin el estilo antiguo de enlace. */
+.detail-header>button.sdd-volver:first-child{flex:0 0 auto;margin:0;font-size:13px;color:#24434f}
+.detail-header>button.sdd-volver:first-child:hover{color:#00556b}
+/* «Por revisar y firmar»: pestañas con contador (S-148). */
+.sdd-bandeja-tabs button{display:inline-flex;align-items:center;gap:7px;font-size:13px}
+.sdd-bandeja-tabs em{min-width:20px;height:20px;padding:0 6px;display:inline-grid;place-items:center;border-radius:10px;background:#e6f6fa;color:#007c99;font-size:11px;font-style:normal;font-weight:700}
+.sdd-bandeja-tabs button.active em{background:#007c99;color:#fff}
+.signing-actions .sdd-ayuda{max-width:220px;font-size:11px}

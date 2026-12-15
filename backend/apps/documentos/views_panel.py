@@ -41,7 +41,7 @@ class PanelView(APIView):
             "por_vencer": visibles.filter(q_por_vencer()).count(),
             "dias_por_vencer": dias_por_vencer(),
             "vencidos": visibles.filter(estado=Estado.VENCIDO).count(),
-            "por_aprobar": bandeja(usuario).count() if (usuario.es_aprobador or usuario.es_admin) else None,
+            "por_aprobar": bandeja(usuario).count() if (usuario.puede_aprobar or usuario.es_admin) else None,
             "por_firmar": pendientes_de_firma(usuario).count() if es_firmante else None,
             "notificaciones_no_leidas": Notificacion.objects.filter(usuario=usuario, leida=False).count(),
             "certificado_fea": resumen_panel(usuario),

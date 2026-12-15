@@ -19,8 +19,14 @@ export function Inicio() {
   const recientes = useCarga(() => api<Paginado<DocumentoLista>>('/documentos/', { query: { orden: '-fecha_actualizacion', por_pagina: 5 } }), [])
   const porVencer = useCarga(() => api<Paginado<DocumentoLista>>('/documentos/', { query: { por_vencer: true, orden: 'fecha_vencimiento', por_pagina: 4 } }), [])
   const pendientes = useCarga(async () => {
-    if (firmante) return { tipo: 'firma' as const, filas: (await api<Paginado<PorFirmar>>('/firmas/pendientes/', { query: { por_pagina: 4 } })).results }
-    if (aprobador) return { tipo: 'aprobacion' as const, filas: (await api<Paginado<Pendiente>>('/aprobaciones/pendientes/', { query: { por_pagina: 4 } })).results }
+    if (firmante) {  // S-148: primero lo que espera su revisión, luego lo aprobado que espera su firma
+      const [rev, fir] = await Promise.all([
+        api<Paginado<Pendiente>>('/aprobaciones/pendientes/', { query: { por_pagina: 4 } }),
+        api<Paginado<PorFirmar>>('/firmas/pendientes/', { query: { por_pagina: 4 } }),
+      ])
+      return { tipo: 'firma' as const, filas: [...rev.results.map(p => ({ ...p, etapa: 'Por revisar' })), ...fir.results.map(p => ({ ...p, etapa: 'Por firmar' }))].slice(0, 4) }
+    }
+    if (aprobador) return { tipo: 'aprobacion' as const, filas: (await api<Paginado<Pendiente>>('/aprobaciones/pendientes/', { query: { por_pagina: 4 } })).results.map(p => ({ ...p, etapa: '' })) }
     return null
   }, [firmante, aprobador])
 
@@ -33,7 +39,8 @@ export function Inicio() {
     <div className="metrics">
       <Metric icon="file" label="Documentos visibles" value={recientes.datos?.count ?? '—'} detail="Según tus permisos" tone="blue" onClick={() => ir('documentos')}/>
       {APROBACION_VISIBLE && <Metric icon="clock" label="Pendientes de aprobación" value={panel?.por_aprobar ?? '—'} detail={panel?.por_aprobar == null ? 'No eres aprobador' : 'Esperan una decisión'} tone="amber" onClick={panel?.por_aprobar != null ? () => ir('aprobaciones') : undefined}/>}
-      {firmante && <Metric icon="shield" label="Pendientes de firma" value={panel?.por_firmar ?? '—'} detail="Asignados a ti" tone="green" onClick={() => ir('por-firmar')}/>}
+      {firmante && <Metric icon="clock" label="Por revisar" value={panel?.por_aprobar ?? '—'} detail="Esperan tu aprobación" tone="amber" onClick={() => ir('por-firmar', { seccion: 'revisar' })}/>}
+      {firmante && <Metric icon="shield" label="Pendientes de firma" value={panel?.por_firmar ?? '—'} detail="Aprobados, listos para firmar" tone="green" onClick={() => ir('por-firmar', { seccion: 'firmar' })}/>}
       <Metric icon="calendar" label="Próximos a vencer" value={panel?.por_vencer ?? '—'} detail={`En los próximos ${panel?.dias_por_vencer ?? 30} días · ${panel?.vencidos ?? 0} vencidos`} tone="red"/>
     </div>
     <div className="dashboard-grid">
@@ -53,9 +60,9 @@ export function Inicio() {
           <div className="quick-actions"><button onClick={() => ir('subir')}><span><Icon name="upload"/></span><b>Subir documento</b><small>Añade archivos y metadatos</small></button><button onClick={() => ir('documentos')}><span><Icon name="folder"/></span><b>Explorar carpetas</b><small>Organiza tus documentos</small></button></div>
         </section>
         {pendientes.datos && <section className="panel pending-panel">
-          <PanelHead title={pendientes.datos.tipo === 'firma' ? 'Pendientes de firma' : 'Pendientes de aprobación'} action={<button onClick={() => ir(pendientes.datos!.tipo === 'firma' ? 'por-firmar' : 'aprobaciones')}>Ver todos <Icon name="arrow" size={15}/></button>}/>
+          <PanelHead title={pendientes.datos.tipo === 'firma' ? 'Por revisar y firmar' : 'Pendientes de aprobación'} action={<button onClick={() => ir(pendientes.datos!.tipo === 'firma' ? 'por-firmar' : 'aprobaciones')}>Ver todos <Icon name="arrow" size={15}/></button>}/>
           {pendientes.datos.filas.length === 0 && <p className="sdd-vacio">No tienes pendientes.</p>}
-          {pendientes.datos.filas.map(p => <button key={p.id} onClick={() => abrirDocumento(p.id)}><FileMark type={p.tipo_firma === 'SIN_FIRMA' ? 'DOC' : p.tipo_firma} color="red"/><span><strong>{p.titulo}</strong><small>{p.autor.nombre_completo} · {haceCuanto(p.fecha_envio)}</small></span><Icon name="chevron" size={16}/></button>)}
+          {pendientes.datos.filas.map(p => <button key={p.id} onClick={() => abrirDocumento(p.id)}><FileMark type={p.tipo_firma === 'SIN_FIRMA' ? 'DOC' : p.tipo_firma} color="red"/><span><strong>{p.titulo}</strong><small>{p.etapa ? `${p.etapa} · ` : ''}{p.autor.nombre_completo} · {haceCuanto(p.fecha_envio)}</small></span><Icon name="chevron" size={16}/></button>)}
         </section>}
         <section className="panel pending-panel">
           <PanelHead title="Próximos a vencer" action={<button onClick={() => ir('documentos', { seccion: 'por-vencer' })}>Ver todos <Icon name="arrow" size={15}/></button>}/>

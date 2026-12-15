@@ -28,7 +28,7 @@ def subir_y_avisar(subir, autor, ctx_de, django_capture_on_commit_callbacks):
     def _subir(categoria="fes", **extra):
         extra.setdefault("titulo", TITULO)
         with django_capture_on_commit_callbacks(execute=True):
-            return subir(categoria, ctx=ctx_de(autor), **extra)
+            return subir(categoria, ctx=ctx_de(autor), aprobar=False, **extra)  # queda En revisión (S-148)
 
     return _subir
 
@@ -36,7 +36,7 @@ def subir_y_avisar(subir, autor, ctx_de, django_capture_on_commit_callbacks):
 def test_aviso_en_el_sistema_y_por_correo(subir_y_avisar, firmante):
     documento = subir_y_avisar()
     n = Notificacion.objects.get(usuario=firmante)
-    assert n.tipo == eventos.DOCUMENTO_POR_FIRMAR and n.asunto == f"Tienes «{TITULO}» por firmar"
+    assert n.tipo == eventos.DOCUMENTO_POR_APROBAR and n.asunto == f"Tienes «{TITULO}» por aprobar"
     assert n.documento == documento and n.correo_estado == EstadoCorreo.ENVIADO and n.correo_intentos == 1
     correo = mail.outbox[-1]
     assert correo.to == [firmante.email] and correo.subject == n.asunto
@@ -46,7 +46,7 @@ def test_aviso_en_el_sistema_y_por_correo(subir_y_avisar, firmante):
 def test_documento_restringido_aviso_y_correo_neutros(subir_y_avisar, firmante):
     subir_y_avisar(visibilidad="RESTRINGIDO")
     n = Notificacion.objects.get(usuario=firmante)
-    assert n.asunto == "Tienes un documento por firmar" and n.restringida
+    assert n.asunto == "Tienes un documento por aprobar" and n.restringida
     correo = mail.outbox[-1]
     assert TITULO not in correo.subject + correo.body and "Pérez" not in correo.body
 
@@ -70,7 +70,7 @@ def test_si_la_operacion_se_revierte_no_hay_aviso(subir, autor, ctx_de, firmante
         pass
 
     with pytest.raises(Falla), transaction.atomic():
-        subir("fes", ctx=ctx_de(autor))
+        subir("fes", ctx=ctx_de(autor), aprobar=False)
         raise Falla
     assert not Notificacion.objects.exists() and not mail.outbox
 
@@ -80,7 +80,7 @@ def test_api_lista_solo_las_propias_y_marca_leidas(subir_y_avisar, firmante, aut
     subir_y_avisar(titulo="Otro")
     c = cliente_verificado(firmante)
     r = c.get(URL)
-    assert r.data["count"] == 2 and r.data["results"][0]["asunto"] == "Tienes «Otro» por firmar"
+    assert r.data["count"] == 2 and r.data["results"][0]["asunto"] == "Tienes «Otro» por aprobar"
     assert c.get(f"{URL}resumen/").data == {"no_leidas": 2}
 
     primera = r.data["results"][0]["id"]
@@ -114,7 +114,7 @@ def test_correo_fallido_se_reintenta(subir, autor, ctx_de, firmante, monkeypatch
 
     monkeypatch.setattr(tasks, "send_mail", falla)
     with django_capture_on_commit_callbacks(execute=True):
-        subir("fes", ctx=ctx_de(autor))
+        subir("fes", ctx=ctx_de(autor), aprobar=False)
     n = Notificacion.objects.get()
     assert n.correo_estado == EstadoCorreo.PENDIENTE and n.correo_intentos == 1 and "SMTP" in n.correo_error
 
@@ -130,7 +130,7 @@ def test_tras_el_maximo_de_intentos_queda_en_error(subir, autor, ctx_de, firmant
     settings.NOTIFICACIONES_CORREO_MAX_INTENTOS = 2
     monkeypatch.setattr(tasks, "send_mail", lambda **kw: (_ for _ in ()).throw(OSError("caído")))
     with django_capture_on_commit_callbacks(execute=True):
-        subir("fes", ctx=ctx_de(autor))
+        subir("fes", ctx=ctx_de(autor), aprobar=False)
     n = Notificacion.objects.get()
     tasks.enviar_correo_notificacion(n.pk)
     n.refresh_from_db()
@@ -143,7 +143,7 @@ def test_si_la_cola_no_responde_el_aviso_queda_pendiente(subir, autor, ctx_de, f
     monkeypatch.setattr(tasks.enviar_correo_notificacion, "delay",
                         lambda *a: (_ for _ in ()).throw(ConnectionError("redis caído")))
     with django_capture_on_commit_callbacks(execute=True):
-        documento = subir("fes", ctx=ctx_de(autor))  # la operación no falla
+        documento = subir("fes", ctx=ctx_de(autor), aprobar=False)  # la operación no falla
     assert documento.pk and Notificacion.objects.get().correo_estado == EstadoCorreo.PENDIENTE
 
 
@@ -151,7 +151,7 @@ def test_usuario_desactivado_no_recibe_correo(subir, autor, ctx_de, firmante, dj
                                               monkeypatch):
     monkeypatch.setattr(tasks.enviar_correo_notificacion, "delay", lambda *a: None)
     with django_capture_on_commit_callbacks(execute=True):
-        subir("fes", ctx=ctx_de(autor))
+        subir("fes", ctx=ctx_de(autor), aprobar=False)
     firmante.is_active = False
     firmante.save()
     n = Notificacion.objects.get()

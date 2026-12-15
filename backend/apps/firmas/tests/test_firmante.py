@@ -88,8 +88,9 @@ def test_firmante_elegido_queda_en_la_version(autor, firmante, cliente, carpeta,
 def test_fea_asigna_automaticamente_al_designado(autor, firmante_fea, cliente, carpeta, categorias):
     r = _subir_api(cliente(autor), carpeta, categorias["fea"])
     assert r.status_code == 201, r.data
-    assert r.data["estado"] == E.POR_FIRMAR
+    assert r.data["estado"] == E.EN_REVISION  # S-148: primero lo aprueba el firmante
     assert r.data["version_actual"]["flujo"]["firmante"]["id"] == firmante_fea.pk
+    assert r.data["version_actual"]["flujo"]["aprobador"]["id"] == firmante_fea.pk
 
 
 def test_fea_no_admite_elegir_otro_firmante(autor, firmante_fea, firmante, cliente, carpeta, categorias):
@@ -158,14 +159,14 @@ def test_por_firmar_muestra_solo_lo_asignado(subir, autor, ctx_de, firmante, otr
 def test_aviso_por_firmar_solo_al_asignado(subir, autor, ctx_de, firmante, otro_firmante, monkeypatch):
     avisados = []
     monkeypatch.setattr(eventos, "notificar", lambda tipo, dest, **kw: avisados.append((tipo, {u.pk for u in dest if u})))
-    subir("fes", ctx=ctx_de(autor))
-    assert (eventos.DOCUMENTO_POR_FIRMAR, {firmante.pk}) in avisados
+    subir("fes", ctx=ctx_de(autor), aprobar=False)
+    assert avisados == [(eventos.DOCUMENTO_POR_APROBAR, {firmante.pk})]  # S-148: primero lo aprueba
 
 
 def test_nueva_version_conserva_el_firmante(subir, autor, ctx_de, firmante, firmar):
     d = firmar(subir("fes", ctx=ctx_de(autor)))
     d = documentos.subir_nueva_version(ctx_de(autor), d, archivo=pdf())
-    assert d.estado == E.POR_FIRMAR and d.version_actual.firmante == firmante
+    assert d.estado == E.EN_REVISION and d.version_actual.firmante == d.version_actual.aprobador == firmante
 
 
 def test_quien_sube_la_version_no_puede_ser_su_firmante(subir, autor, ctx_de, firmante, dar_permiso, carpeta, firmar):
@@ -184,14 +185,19 @@ def test_categoria_con_firma_sin_indicar_aprobacion_no_la_exige(admin, cliente):
 
 
 @pytest.mark.parametrize("clave", ["fes", "fea"])
-def test_flujo_sin_aprobacion_de_punta_a_punta(clave, autor, firmante, firmante_fea, cliente, cliente_verificado,
-                                               carpeta, categorias):
+def test_flujo_con_firma_de_punta_a_punta(clave, autor, firmante, firmante_fea, cliente, cliente_verificado,
+                                          carpeta, categorias):
+    """S-148: aunque la regla no pida aprobación, el firmante asignado aprueba antes de firmar."""
     asignado = firmante if clave == "fes" else firmante_fea
     extra = {"firmante": firmante.pk} if clave == "fes" else {}
     r = _subir_api(cliente(autor), carpeta, categorias[clave], **extra)
     assert r.status_code == 201, r.data
-    assert r.data["estado"] == E.POR_FIRMAR
-    assert [p["estado"] for p in r.data["progreso"]] == [E.BORRADOR, E.POR_FIRMAR, E.FIRMADO]
+    assert r.data["estado"] == E.EN_REVISION
+    assert [p["estado"] for p in r.data["progreso"]] == [E.BORRADOR, E.EN_REVISION, E.APROBADO, E.POR_FIRMAR, E.FIRMADO]
+
+    c = cliente_verificado(asignado)
+    assert [p["id"] for p in c.get("/api/v1/aprobaciones/pendientes/").data["results"]] == [r.data["id"]]
+    assert c.post(f"/api/v1/documentos/{r.data['id']}/decision/", {"decision": "aprobar"}, format="json").data["estado"] == E.POR_FIRMAR
 
     pendientes = cliente_verificado(asignado).get("/api/v1/firmas/pendientes/").data["results"]
     assert [p["id"] for p in pendientes] == [r.data["id"]]
@@ -200,5 +206,7 @@ def test_flujo_sin_aprobacion_de_punta_a_punta(clave, autor, firmante, firmante_
 
     d = _intentar_firmar(Documento.objects.get(pk=r.data["id"]), asignado)  # la firma real llega en la Fase 3
     assert d.estado == E.FIRMADO
-    assert _recorrido(d) == [(E.BORRADOR, E.POR_FIRMAR), (E.POR_FIRMAR, E.FIRMADO)]  # sin En revisión ni Aprobado
-    assert not Aprobacion.objects.exists()
+    assert _recorrido(d) == [
+        (E.BORRADOR, E.EN_REVISION), (E.EN_REVISION, E.APROBADO), (E.APROBADO, E.POR_FIRMAR), (E.POR_FIRMAR, E.FIRMADO),
+    ]
+    assert Aprobacion.objects.get().aprobador == asignado
