@@ -17,6 +17,7 @@ from apps.core.contexto import Contexto
 from . import busqueda, services
 from .acceso import auditar_acceso_admin, documentos_visibles, exigir_acceso
 from .filters import DocumentoFilter
+from .constantes import Estado
 from .models import Documento, VersionDocumento
 from .serializers import (
     ActividadSerializer,
@@ -24,6 +25,7 @@ from .serializers import (
     DocumentoDetalleSerializer,
     DocumentoListaSerializer,
     DocumentoSubirSerializer,
+    SeguimientoSerializer,
     IntegridadSerializer,
     MotivoSerializer,
     NuevaVersionSerializer,
@@ -46,6 +48,14 @@ PARAM_ORIGINAL = OpenApiParameter(
     description="En una versión firmada, entrega el original en vez del PDF sellado.",
 )
 DESCARGA = OpenApiResponse(response=OpenApiTypes.BINARY, description="Contenido del archivo.")
+
+
+ETAPAS_SEGUIMIENTO = {
+    "en_curso": [Estado.BORRADOR, Estado.EN_REVISION, Estado.APROBADO, Estado.POR_FIRMAR],
+    "devueltos": [Estado.RECHAZADO, Estado.CAMBIOS_SOLICITADOS],
+    "terminados": [Estado.FIRMADO, Estado.VIGENTE, Estado.VENCIDO],
+}
+NOMBRES_ETAPAS = list(ETAPAS_SEGUIMIENTO)
 
 
 class DocumentoViewSet(
@@ -121,6 +131,28 @@ class DocumentoViewSet(
         if respuesta.data.get("count") == 0 and len(request.query_params):
             respuesta.data["sugerencias"] = busqueda.sugerencias(request.query_params)  # CU-08 A1
         return respuesta
+
+    @extend_schema(
+        parameters=[OpenApiParameter(
+            "etapa", OpenApiTypes.STR, enum=NOMBRES_ETAPAS,
+            description="en_curso: en revisión o por firmar; devueltos: rechazados o con cambios solicitados; "
+                        "terminados: firmados o vigentes.",
+        )],
+        responses=SeguimientoSerializer(many=True), summary="Seguimiento de mis documentos (S-149)",
+    )
+    @action(detail=False, methods=["get"], filterset_class=None)
+    def seguimiento(self, request):
+        """Documentos que subió el usuario, con su etapa y quién los tiene; descargables al quedar firmados."""
+        qs = self.get_queryset().filter(autor=request.user, en_papelera=False).select_related(
+            "version_actual__firmante"
+        ).order_by("-fecha_estado")
+        etapa = request.query_params.get("etapa")
+        if etapa in ETAPAS_SEGUIMIENTO:
+            qs = qs.filter(estado__in=ETAPAS_SEGUIMIENTO[etapa])
+        pagina = self.paginate_queryset(qs)
+        return self.get_paginated_response(
+            SeguimientoSerializer(pagina, many=True, context=self.get_serializer_context()).data
+        )
 
     @extend_schema(responses=DocumentoDetalleSerializer, summary="Detalle del documento (HU-11)")
     def retrieve(self, request, *args, **kwargs):

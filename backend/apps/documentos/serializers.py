@@ -106,6 +106,37 @@ class DocumentoListaSerializer(serializers.ModelSerializer):
         return resaltador(obj) if resaltador else None
 
 
+
+class UltimaDecisionSerializer(serializers.Serializer):
+    decision = serializers.CharField()
+    decision_etiqueta = serializers.CharField(source="get_decision_display")
+    comentario = serializers.CharField()
+    aprobador = UsuarioResumenSerializer()
+    fecha = serializers.DateTimeField()
+
+
+class SeguimientoSerializer(DocumentoListaSerializer):
+    """Seguimiento de los documentos propios (S-149): etapa, responsable y, al final, descarga."""
+
+    progreso = serializers.SerializerMethodField()
+    firmante = UsuarioResumenSerializer(source="version_actual.firmante", read_only=True, allow_null=True)
+    fecha_estado = serializers.DateTimeField(read_only=True)
+    ultima_decision = serializers.SerializerMethodField(
+        help_text="Última decisión de revisión de la versión actual (con su comentario), si la hay."
+    )
+
+    class Meta(DocumentoListaSerializer.Meta):
+        fields = DocumentoListaSerializer.Meta.fields + ["progreso", "firmante", "fecha_estado", "ultima_decision"]
+        read_only_fields = fields
+
+    def get_progreso(self, obj) -> list[dict]:
+        return PasoSerializer(progreso(obj), many=True).data
+
+    @extend_schema_field(UltimaDecisionSerializer(allow_null=True))
+    def get_ultima_decision(self, obj):
+        decision = obj.aprobaciones.filter(version_id=obj.version_actual_id).select_related("aprobador").first()
+        return UltimaDecisionSerializer(decision).data if decision else None
+
 class AccionFirmaSerializer(serializers.Serializer):
     visible = serializers.BooleanField(help_text="Mostrar el botón: el documento está Por firmar con este tipo de firma.")
     habilitado = serializers.BooleanField(help_text="Este usuario puede usarlo ahora.")

@@ -56,6 +56,11 @@ export type DocumentoLista = {
   firmado: boolean; tipo_firma: TipoFirma; categoria: { id: number; nombre: string }; carpeta: { id: number; nombre: string }
   etiquetas: string[]; fecha_vencimiento: string | null; visibilidad: Visibilidad; en_papelera: boolean
 }
+export type Seguimiento = DocumentoLista & {
+  progreso: { estado: Estado; etiqueta: string; situacion: 'completado' | 'actual' | 'pendiente' }[]
+  firmante: UsuarioResumen | null; fecha_estado: string
+  ultima_decision: { decision: string; decision_etiqueta: string; comentario: string; aprobador: UsuarioResumen; fecha: string } | null
+}
 export type Version = {
   id: number; numero: number; nombre_original: string; extension: string; tipo_mime: string; tamano: number; sha256: string
   firmada: boolean; sha256_sellado: string; nota_cambios: string

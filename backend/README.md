@@ -141,6 +141,7 @@ La lógica de negocio vive en `services.py` (y en `acceso.py` / `autenticacion.p
 | GET | `/firmas/verificar/{codigo}/` | administrador (el código va impreso en el timbre y en el pie del PDF) |
 | POST | `/documentos/{id}/firma-fea/iniciar/` | Firmante FEA asignado: «Firmar con FEA». Valida las precondiciones; por ahora responde `503 fea_no_disponible` (ver `docs/fea.md`) |
 | GET / POST | `/firmante-fea/certificado/` | administradores y Firmante FEA / administrador: certificado del Firmante FEA (HU-04, HU-32) |
+| GET | `/documentos/seguimiento/?etapa=en_curso\|devueltos\|terminados` | autenticado: los documentos que subió, con progreso, firmante y última decisión (S-149) |
 | GET | `/aprobaciones/pendientes/` | firmante o aprobador (los que le toca revisar) / administrador (todos, solo lectura) (HU-20, S-148) |
 | POST | `/documentos/{id}/decision/` `{decision: aprobar\|rechazar\|solicitar_cambios, comentario}` | aprobador asignado; con firma, es el firmante asignado (CU-02, S-148) |
 | GET | `/documentos/{id}/aprobaciones/` | Lectura (historial de decisiones) |

@@ -18,7 +18,7 @@ def test_perfiles_y_permisos_derivados(crear_usuario):
     fes = crear_usuario(rol=Rol.FIRMANTE_FES)
     normal = crear_usuario(rol=Rol.USUARIO)
     assert not admin.es_firmante_autorizado and admin.puede_ver_directorio
-    assert fes.es_firmante_autorizado and not fes.es_firmante_fea and not fes.puede_ver_directorio
+    assert fes.es_firmante_autorizado and not fes.es_firmante_fea and fes.puede_ver_directorio  # S-150
     assert not normal.es_firmante_autorizado and not normal.puede_ver_directorio
     assert all(u.requiere_2fa for u in (admin, fes, normal))
 
@@ -96,9 +96,9 @@ def test_no_se_asigna_un_area_inactiva(ctx_admin, usuario):
 
 
 @pytest.mark.parametrize("rol,puede", [
-    (Rol.ADMIN, True), (Rol.FIRMANTE_FEA, True), (Rol.FIRMANTE_FES, False), (Rol.USUARIO, False),
+    (Rol.ADMIN, True), (Rol.FIRMANTE_FEA, True), (Rol.FIRMANTE_FES, True), (Rol.USUARIO, False),
 ])
-def test_directorio_solo_admin_y_firmante_fea(crear_usuario, cliente, rol, puede):
+def test_directorio_solo_admin_y_firmantes(crear_usuario, cliente, rol, puede):
     crear_usuario(rol=Rol.ADMIN)  # que siempre haya un administrador
     u = crear_usuario(rol=rol)
     r = cliente(u).get("/api/v1/directorio/")
@@ -108,7 +108,7 @@ def test_directorio_solo_admin_y_firmante_fea(crear_usuario, cliente, rol, puede
         assert "email" in fila and "area" in fila
     # Las áreas se leen con el mismo permiso; escribirlas es solo del administrador.
     assert cliente(u).get("/api/v1/areas/").status_code == (200 if puede else 403)
-    if rol == Rol.FIRMANTE_FEA:
+    if rol in (Rol.FIRMANTE_FEA, Rol.FIRMANTE_FES):
         assert cliente(u).post("/api/v1/areas/", {"nombre": "X"}, format="json").status_code == 403
 
 

@@ -726,3 +726,23 @@ body:has(.login){min-width:0}
 .sdd-bandeja-tabs em{min-width:20px;height:20px;padding:0 6px;display:inline-grid;place-items:center;border-radius:10px;background:#e6f6fa;color:#007c99;font-size:11px;font-style:normal;font-weight:700}
 .sdd-bandeja-tabs button.active em{background:#007c99;color:#fff}
 .signing-actions .sdd-ayuda{max-width:220px;font-size:11px}
+/* «Seguimiento» de los documentos propios (S-149). */
+.sdd-seguimiento{overflow:hidden}
+.sdd-seg-fila{padding:18px 20px;display:flex;flex-direction:column;gap:14px;border-bottom:1px solid #e6ebf0}
+.sdd-seg-fila:last-of-type{border-bottom:0}
+.sdd-seg-cabeza{display:flex;align-items:center;gap:14px}
+.sdd-seg-titulo{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.sdd-seg-titulo strong{display:flex;align-items:center;gap:6px;color:#15333a;font-size:15px}
+.sdd-seg-titulo strong svg{color:#176e66}
+.sdd-seg-titulo small{color:#68778c;font-size:12px}
+.sdd-seg-acciones{display:flex;align-items:center;gap:8px}
+.sdd-seg-pasos{max-width:760px}
+.tracker-steps.sdd-seg-pasos>div{font-size:12px;gap:7px}
+.tracker-steps.sdd-seg-pasos>div:before{top:12px}
+.tracker-steps.sdd-seg-pasos i{width:25px;height:25px;font-size:11px}
+.sdd-seg-situacion{color:#24434f;font-size:13px;font-weight:600}
+.sdd-seg-comentario{margin:0;padding:10px 14px;border-left:3px solid #d87825;border-radius:6px;background:#fdf3e8;color:#6b4a26;font-size:13px;line-height:1.5}
+/* «Ver todos» de los paneles del inicio: botón con borde, no texto suelto. */
+.panel-head>button{height:34px;padding:0 12px 0 14px;display:inline-flex;align-items:center;gap:6px;border:1px solid #d3e3e9;border-radius:9px;background:#fff;color:#00556b;font-size:13px;font-weight:600;box-shadow:0 1px 2px rgba(16,40,48,.06);transition:background .15s,border-color .15s}
+.panel-head>button svg{color:#007c99}
+.panel-head>button:hover{background:#e6f6fa;border-color:#9fd3e0}

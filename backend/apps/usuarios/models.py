@@ -148,7 +148,8 @@ class Usuario(AbstractBaseUser):
 
     @property
     def puede_ver_directorio(self):
-        return self.es_admin or self.es_firmante_fea
+        """Lista de usuarios y sus áreas: administrador y firmantes FES y FEA (S-150)."""
+        return self.es_admin or self.es_firmante_autorizado
 
     @property
     def tiene_2fa(self):

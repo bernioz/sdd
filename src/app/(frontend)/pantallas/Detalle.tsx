@@ -67,7 +67,7 @@ function TabVersiones({ doc, onNueva }: { doc: DocumentoDetalle; onNueva: () => 
     try { const r = await api<Integridad>(`/documentos/${doc.id}/versiones/${n}/integridad/`); setIntegridad(s => ({ ...s, [n]: r })) } catch (e) { setIntegridad(s => ({ ...s, [n]: mensajeDe(e) })) }
   }
   const lista = [...(versiones.datos ?? [])].sort((a, b) => b.numero - a.numero)
-  return <div className="tab-body versions"><div className="section-label"><h3>Historial de versiones</h3>{doc.puede_editar && <Button variant="secondary" icon="upload" onClick={onNueva}>{doc.firmado ? 'Crear nueva versión' : 'Nueva versión'}</Button>}</div>
+  return <div className="tab-body versions"><div className="section-label"><h3>Historial de versiones</h3>{doc.puede_editar && !doc.firmado && <Button variant="secondary" icon="upload" onClick={onNueva}>Nueva versión</Button>}</div>
     {versiones.cargando ? <Cargando/> : versiones.error ? <Alerta>{versiones.error}</Alerta> : lista.map(v => { const r = integridad[v.numero]; return <div className="version" key={v.id}><div className="version-dot"/><div>
       <div><strong>v{v.numero}</strong>{v.es_actual && <span>Versión actual</span>}{v.firmada && <span className="locked-version"><Icon name="lock" size={9}/> Firmada</span>}
         <a title={v.firmada ? 'Descargar PDF firmado' : 'Descargar versión'} href={urlApi(`/documentos/${doc.id}/versiones/${v.numero}/descargar/`)}><Icon name="download" size={16}/></a>
@@ -248,7 +248,7 @@ export function Detalle() {
   const tabs: Tab[] = ['Información', 'Versiones', 'Actividad', 'Aprobaciones', 'Firmas']
   const etiquetaTab = (t: Tab) => t
   // En la revisión (abierto desde «Por revisar y firmar» o mientras decide) no se ofrece enviar a la papelera.
-  const enRevision = !!(ruta.desde && BANDEJAS[ruta.desde]) || d.puede_decidir
+  const enRevision = ruta.desde === 'por-firmar' || ruta.desde === 'aprobaciones' || d.puede_decidir
 
   return <div className="detail-page">
     <div className="detail-header">
@@ -261,7 +261,6 @@ export function Detalle() {
 
         {d.puede_decidir && <Button icon="check" onClick={() => setModal('decision')}>Revisar documento</Button>}
         <BotonesFirma doc={d} onFES={() => setModal('fes')} onFEA={() => setModal('fea')}/>
-        {d.puede_editar && d.firmado && <Button variant="secondary" icon="plus" onClick={() => setModal('version')}>Crear nueva versión</Button>}
         {d.puede_editar && !enRevision && <button className="icon-button" title={d.en_papelera ? 'Restaurar' : 'Enviar a la papelera'} onClick={papelera}><Icon name={d.en_papelera ? 'refresh' : 'trash'}/></button>}
       </div>
     </div>

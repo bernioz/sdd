@@ -105,7 +105,7 @@ export function Solicitudes() {
   const [resolver, setResolver] = useState<{ s: Solicitud; aceptar: boolean } | null>(null)
   const lista = useCarga(() => api<Paginado<Solicitud>>('/solicitudes-cambio-flujo/', { query: { estado, pagina, por_pagina: POR_PAGINA, orden: '-fecha_creacion' } }), [estado, pagina])
   return <div className="page">
-    <PageTitle title="Cambios de flujo" description="Solicitudes para cambiar la aprobación o la firma de un documento (CU-07)."/>
+    <PageTitle title="Cambios de flujo"/>
     <div className="admin-tabs">{[['PENDIENTE', 'Pendientes'], ['ACEPTADA', 'Aceptadas'], ['RECHAZADA', 'Rechazadas'], ['', 'Todas']].map(([v, t]) => <button key={v} className={estado === v ? 'active' : ''} onClick={() => { setEstado(v); setPagina(1) }}>{t}</button>)}</div>
     <section className="panel sdd-lista">
       {lista.cargando ? <Cargando/> : lista.error ? <Alerta>{lista.error}</Alerta> : lista.datos?.results.length === 0 ? <EmptyState icon="refresh" title="No hay solicitudes" text="Las solicitudes de cambio de flujo aparecerán aquí."/> :

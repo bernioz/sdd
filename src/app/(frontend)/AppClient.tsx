@@ -12,6 +12,7 @@ import { Administracion, Directorio } from './pantallas/Administracion'
 import { Borradores } from './pantallas/Borradores'
 import { Auditoria } from './pantallas/Auditoria'
 import { PorFirmarPantalla, Solicitudes } from './pantallas/Bandejas'
+import { Seguimiento } from './pantallas/Seguimiento'
 import { CreateFilePage } from './pantallas/CrearArchivo'
 import { Detalle } from './pantallas/Detalle'
 import { Documentos } from './pantallas/Documentos'
@@ -154,7 +155,8 @@ function BarraSuperior({ onPassword }: { onPassword: () => void }) {
   const porRevisarYFirmar = (panel?.por_aprobar ?? 0) + (panel?.por_firmar ?? 0)
   const pendientes: Opcion[] = [
     ...(firmante ? [{ etiqueta: 'Por revisar y firmar', icono: 'shield' as IconName, accion: () => ir('por-firmar'), contador: porRevisarYFirmar, activa: s === 'por-firmar' || s === 'aprobaciones' }] : []),
-    { etiqueta: 'Cambios de flujo', icono: 'refresh', accion: () => ir('solicitudes'), activa: s === 'solicitudes' },
+    // Los usuarios (perfil Usuario) no ven «Cambios de flujo»: siguen sus documentos en «Seguimiento» (S-149).
+    ...(usuario.rol !== 'USUARIO' ? [{ etiqueta: 'Cambios de flujo', icono: 'refresh' as IconName, accion: () => ir('solicitudes'), activa: s === 'solicitudes' }] : []),
   ]
   const totalPendientes = firmante ? porRevisarYFirmar : 0
   const documentos: Opcion[] = [
@@ -162,6 +164,7 @@ function BarraSuperior({ onPassword }: { onPassword: () => void }) {
     { etiqueta: 'Subir archivo', icono: 'upload', accion: () => ir('subir'), activa: s === 'subir', separar: true },
     { etiqueta: 'Crear archivo', icono: 'file', accion: () => ir('crear'), activa: s === 'crear' && !ruta.borradorId },
     { etiqueta: 'Mis borradores', icono: 'clock', accion: () => ir('borradores'), activa: s === 'borradores' || (s === 'crear' && !!ruta.borradorId) },
+    { etiqueta: 'Seguimiento', icono: 'eye', accion: () => ir('seguimiento'), activa: s === 'seguimiento' },
     { etiqueta: 'Crear carpeta', icono: 'plus', accion: () => ir('documentos', { seccion: 'nueva-carpeta' }) },
   ]
   const admin: Opcion[] = [
@@ -177,9 +180,9 @@ function BarraSuperior({ onPassword }: { onPassword: () => void }) {
       </button>
       <nav className="topnav-links" aria-label="Principal">
         <button className={`topnav-link ${s === 'inicio' ? 'on' : ''}`} onClick={() => ir('inicio')}>Inicio</button>
-        <MenuNav etiqueta="Documentos" activa={['documentos', 'papelera', 'detalle', 'subir', 'crear', 'borradores'].includes(s)} opciones={documentos}/>
-        <MenuNav etiqueta="Pendientes" activa={['aprobaciones', 'por-firmar', 'solicitudes'].includes(s)} contador={totalPendientes} opciones={pendientes}/>
-        {usuario.rol === 'FIRMANTE_FEA' && <button className={`topnav-link ${s === 'directorio' ? 'on' : ''}`} onClick={() => ir('directorio')}>Usuarios</button>}
+        <MenuNav etiqueta="Documentos" activa={['documentos', 'papelera', 'detalle', 'subir', 'crear', 'borradores', 'seguimiento'].includes(s)} opciones={documentos}/>
+        {pendientes.length > 0 && <MenuNav etiqueta="Pendientes" activa={['aprobaciones', 'por-firmar', 'solicitudes'].includes(s)} contador={totalPendientes} opciones={pendientes}/>}
+        {firmante && <button className={`topnav-link ${s === 'directorio' ? 'on' : ''}`} onClick={() => ir('directorio')}>Usuarios</button>}
         {esAdmin(usuario) && <MenuNav etiqueta="Administración" activa={s === 'administracion' || s === 'actividad'} opciones={admin}/>}
       </nav>
       <div className="topnav-der">
@@ -195,6 +198,7 @@ function BarraSuperior({ onPassword }: { onPassword: () => void }) {
 
 // ---------------------------------------------------------------- contexto --
 function Pantalla({ ruta }: { ruta: Ruta }) {
+  const { usuario } = useApp2()
   switch (ruta.screen) {
     case 'inicio': return <Inicio/>
     // La búsqueda vive dentro de Documentos: una búsqueda nueva desde la barra superior reinicia la pantalla.
@@ -206,7 +210,8 @@ function Pantalla({ ruta }: { ruta: Ruta }) {
     case 'detalle': return <Detalle key={ruta.documentoId}/>
     case 'aprobaciones': return <PorFirmarPantalla key="revisar"/>
     case 'por-firmar': return <PorFirmarPantalla key={ruta.seccion ?? 'por-firmar'}/>
-    case 'solicitudes': return <Solicitudes/>
+    case 'seguimiento': return <Seguimiento/>
+    case 'solicitudes': return usuario.rol === 'USUARIO' ? <Seguimiento/> : <Solicitudes/>
     case 'actividad': return <Auditoria/>
     case 'administracion': return <Administracion key={ruta.seccion ?? ''}/>
     case 'directorio': return <Directorio/>
