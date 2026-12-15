@@ -198,6 +198,7 @@
 .sdd-enlace:hover{color:var(--corp)}
 .sdd-subtitulo{font-size:13px;font-weight:700;color:#2c3a4e;margin-top:14px}
 .sdd-espacio{flex:1}
+.modal-footer{flex-wrap:wrap}
 .sdd-pasos{margin:4px 0 6px 18px;list-style:decimal;color:#3c4a5e;font-size:13px;display:flex;flex-direction:column;gap:5px}
 .sdd-qr{display:grid;place-items:center;padding:12px;border:1px dashed #cdd6e1;border-radius:9px;background:#fafbfc}
 .sdd-qr img{width:180px;height:180px}

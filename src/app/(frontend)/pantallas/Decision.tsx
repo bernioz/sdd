@@ -32,7 +32,7 @@ export function ModalDecision({ documentoId, titulo, tipoFirma, onClose, onListo
     let d: DocumentoDetalle | null = null
     if (await ejecutar(async () => { d = await api<DocumentoDetalle>(`/documentos/${documentoId}/decision/`, { json: { decision, comentario } }) })) onListo(d!, firmar)
   }
-  return <Modal titulo="Revisar documento" subtitulo={titulo} onClose={onClose} ancho={720} footer={<>
+  return <Modal titulo="Revisar documento" subtitulo={titulo} onClose={onClose} ancho={880} footer={<>
     <Button variant="secondary" icon="refresh" onClick={() => void abrirCambio()} disabled={ocupado} title="Derivarlo a otro tipo de firma o a otra persona">Solicitar cambio de flujo</Button>
     <span className="sdd-espacio"/>
     <Button variant="danger" onClick={() => decidir('rechazar')} disabled={ocupado}>Rechazar</Button>
