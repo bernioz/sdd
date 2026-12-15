@@ -67,6 +67,7 @@ class SolicitudFirma(models.Model):
 
 class MetodoVerificacion(models.TextChoices):
     CODIGO_CORREO = "CODIGO_CORREO", "Código de verificación enviado al correo del firmante"
+    FEA_MANUAL = "FEA_MANUAL", "PDF firmado fuera del sistema con el certificado FEA y subido por el firmante"
 
 
 class FirmaInmutable(Exception):
@@ -95,7 +96,8 @@ class Firma(models.Model):
     version = models.OneToOneField("documentos.VersionDocumento", on_delete=models.PROTECT, related_name="firma")
     firmante = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     cargo_firmante = models.CharField(max_length=160, blank=True, help_text="Cargo al momento de firmar (el impreso en el timbre).")
-    solicitud = models.OneToOneField(SolicitudFirma, on_delete=models.PROTECT, related_name="firma")
+    # FES: la solicitud con el código de verificación. FEA manual (S-152): no hay solicitud.
+    solicitud = models.OneToOneField(SolicitudFirma, on_delete=models.PROTECT, related_name="firma", null=True, blank=True)
     tipo_firma = models.CharField(max_length=10, choices=TipoFirma.choices)
     metodo = models.CharField(max_length=20, choices=MetodoVerificacion.choices)
     correo_verificacion = models.EmailField()
@@ -110,6 +112,11 @@ class Firma(models.Model):
     zona_timbre = models.JSONField(
         null=True, blank=True,
         help_text="Dónde quedó el timbre: {pagina, x, y, ancho, alto} en puntos PDF (S-147).",
+    )
+    detalle_fea = models.JSONField(
+        null=True, blank=True,
+        help_text="FEA manual (S-152): archivo subido, firmas digitales detectadas, si conserva el original y "
+                  "el estado del certificado registrado al firmar.",
     )
 
     objects = FirmaQuerySet.as_manager()

@@ -95,7 +95,7 @@ class FirmaSerializer(serializers.ModelSerializer):
         model = Firma
         fields = [
             "id", "version", "firmante", "tipo_firma", "metodo", "metodo_etiqueta", "fecha", "ip",
-            "codigo_verificacion", "sha256_original", "sha256_sellado", "estado_validez",
+            "codigo_verificacion", "sha256_original", "sha256_sellado", "estado_validez", "detalle_fea",
         ]
         read_only_fields = fields
 
@@ -170,3 +170,12 @@ class AvisoCertificadoFEASerializer(serializers.Serializer):
     fecha_vencimiento = serializers.DateField(allow_null=True)
     dias_restantes = serializers.IntegerField(allow_null=True)
     mensaje = serializers.CharField()
+
+
+class InicioFEASerializer(serializers.Serializer):
+    metodo = serializers.CharField(help_text="Siempre «manual»: descargar, firmar fuera y subir (S-152).")
+    aviso_certificado = serializers.CharField(allow_null=True, help_text="Advertencia si el certificado registrado falta o venció.")
+
+
+class SubirFEASerializer(serializers.Serializer):
+    archivo = serializers.FileField(help_text="PDF firmado con el certificado FEA.")

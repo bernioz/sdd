@@ -10,9 +10,12 @@ from rest_framework.views import APIView
 from apps.core.contexto import Contexto
 from apps.core.permisos import EstaAutenticado
 
-from . import autenticacion, services
+from . import autenticacion, recuperacion, services
 from .serializers import (
     CambiarPasswordSerializer,
+    MensajeSerializer,
+    RecuperarConfirmarSerializer,
+    RecuperarSolicitudSerializer,
     CodigoEnviadoSerializer,
     CodigoSerializer,
     EstadoLoginSerializer,
@@ -112,3 +115,34 @@ class CambiarPasswordView(APIView):
         )
         update_session_auth_hash(request, usuario)
         return Response(UsuarioSerializer(_usuario_actual(request)).data)
+
+
+# ------------------------------------------------- recuperar contraseña (S-151) --
+class RecuperarSolicitarView(VistaAnonimaProtegida):
+    @extend_schema(
+        request=RecuperarSolicitudSerializer, responses=MensajeSerializer, summary="Olvidé mi contraseña: pedir código",
+        description="Responde lo mismo exista o no la cuenta. Si existe y está activa, envía un código al correo.",
+    )
+    def post(self, request):
+        entrada = RecuperarSolicitudSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        return Response({"mensaje": recuperacion.solicitar(request, entrada.validated_data["email"])})
+
+
+class RecuperarReenviarView(VistaAnonimaProtegida):
+    @extend_schema(request=None, responses=MensajeSerializer, summary="Olvidé mi contraseña: reenviar código")
+    def post(self, request):
+        return Response({"mensaje": recuperacion.reenviar(request)})
+
+
+class RecuperarConfirmarView(VistaAnonimaProtegida):
+    @extend_schema(
+        request=RecuperarConfirmarSerializer, responses=MensajeSerializer,
+        summary="Olvidé mi contraseña: código y contraseña nueva",
+        description="Fija la contraseña nueva y cierra las sesiones abiertas. No inicia sesión.",
+    )
+    def post(self, request):
+        entrada = RecuperarConfirmarSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        recuperacion.confirmar(request, **entrada.validated_data)
+        return Response({"mensaje": "Tu contraseña se restableció. Ya puedes iniciar sesión con la nueva."})

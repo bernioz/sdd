@@ -49,7 +49,94 @@ function CampoCodigo({ valor, onChange }: { valor: string; onChange: (v: string)
   </label>
 }
 
+/**
+ * «¿Olvidaste tu contraseña?» (S-151): pide el correo, envía un código y con él
+ * se fija una contraseña nueva. No inicia sesión: vuelve al login.
+ */
+function Recuperar({ emailInicial, onVolver, onListo }: { emailInicial: string; onVolver: () => void; onListo: (mensaje: string) => void }) {
+  const [paso, setPaso] = useState<'correo' | 'codigo'>('correo')
+  const [email, setEmail] = useState(emailInicial)
+  const [codigo, setCodigo] = useState('')
+  const [nueva, setNueva] = useState('')
+  const [repetida, setRepetida] = useState('')
+  const [ver, setVer] = useState(false)
+  const [espera, setEspera] = useState(0)
+  const [aviso, setAviso] = useState('')
+  const [error, setError] = useState('')
+  const [ocupado, setOcupado] = useState(false)
+
+  useEffect(() => {
+    if (espera <= 0) return
+    const t = setTimeout(() => setEspera(espera - 1), 1000)
+    return () => clearTimeout(t)
+  }, [espera])
+
+  const expirada = (err: unknown) => /expir|vuelve a pedir/i.test(mensajeDe(err))
+
+  const enviar = async (e: FormEvent) => {
+    e.preventDefault()
+    setError(''); setAviso('')
+    if (paso === 'codigo' && nueva !== repetida) return setError('Las contraseñas nuevas no coinciden.')
+    setOcupado(true)
+    try {
+      if (paso === 'correo') {
+        const r = await api<{ mensaje: string }>('/auth/recuperar/solicitar/', { json: { email } })
+        setAviso(r.mensaje); setCodigo(''); setEspera(30); setPaso('codigo')
+      } else {
+        const r = await api<{ mensaje: string }>('/auth/recuperar/confirmar/', { json: { codigo, nueva } })
+        onListo(r.mensaje)
+      }
+    } catch (err) {
+      setError(mensajeDe(err))
+      if (paso === 'codigo' && expirada(err)) setPaso('correo')
+    } finally {
+      setOcupado(false)
+    }
+  }
+
+  const reenviar = async () => {
+    setError(''); setAviso('')
+    try {
+      await api('/auth/recuperar/reenviar/', { method: 'POST' })
+      setCodigo(''); setEspera(30); setAviso('Te enviamos un código nuevo. El anterior ya no sirve.')
+    } catch (err) {
+      setError(mensajeDe(err))
+      if (expirada(err)) setPaso('correo')
+    }
+  }
+
+  if (paso === 'correo') return <MarcoAcceso paso="Restablecer contraseña" titulo="¿Olvidaste tu contraseña?" subtitulo="Escribe tu correo institucional y te enviaremos un código para crear una nueva.">
+    <form onSubmit={enviar} className="login-form">
+      <ErrorAcceso onClose={() => setError('')}>{error}</ErrorAcceso>
+      <label className="login-campo">
+        <span>Correo electrónico</span>
+        <div className="login-input"><Icon name="message" size={17}/><input type="email" autoFocus autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} placeholder="nombre@corporacion.cl" required/></div>
+      </label>
+      <Enviar ocupado={ocupado} textoOcupado="Enviando...">Enviar código</Enviar>
+      <button type="button" className="login-secundario volver" onClick={onVolver}><Icon name="arrow" size={16}/>Volver a iniciar sesión</button>
+    </form>
+  </MarcoAcceso>
+
+  return <MarcoAcceso paso="Restablecer contraseña" titulo="Crea tu nueva contraseña" subtitulo={`Ingresa el código que enviamos a ${email}. Vence en 10 minutos.`}>
+    <form onSubmit={enviar} className="login-form">
+      <ErrorAcceso onClose={() => setError('')}>{error}</ErrorAcceso>
+      {aviso && <div className="login-aviso" role="status"><Icon name="check" size={16}/><span>{aviso}</span></div>}
+      <CampoCodigo valor={codigo} onChange={setCodigo}/>
+      <label className="login-campo"><span>Nueva contraseña</span><div className="login-input"><Icon name="key" size={17}/><input type={ver ? 'text' : 'password'} autoComplete="new-password" value={nueva} onChange={e => setNueva(e.target.value)} required/>
+        <button type="button" className="login-ver" onClick={() => setVer(!ver)} aria-label={ver ? 'Ocultar contraseña' : 'Mostrar contraseña'} title={ver ? 'Ocultar contraseña' : 'Mostrar contraseña'}><Icon name="eye" size={17}/></button></div></label>
+      <label className="login-campo"><span>Repite la nueva contraseña</span><div className="login-input"><Icon name="key" size={17}/><input type={ver ? 'text' : 'password'} autoComplete="new-password" value={repetida} onChange={e => setRepetida(e.target.value)} required/></div></label>
+      <p className="login-ayuda">Mínimo 10 caracteres; no puede ser solo números ni parecerse a tus datos. Al cambiarla se cerrarán tus sesiones abiertas.</p>
+      <Enviar ocupado={ocupado} textoOcupado="Guardando..." disabled={codigo.length !== 6}>Guardar contraseña</Enviar>
+      <div className="login-acciones">
+        <button type="button" className="login-enlace" onClick={reenviar} disabled={espera > 0}>{espera > 0 ? `Reenviar código en ${espera} s` : 'Reenviar código'}</button>
+        <button type="button" className="login-enlace" onClick={onVolver}>Volver a iniciar sesión</button>
+      </div>
+    </form>
+  </MarcoAcceso>
+}
+
 export function Login({ onListo }: { onListo: (u: Usuario) => void }) {
+  const [recuperando, setRecuperando] = useState(false)
   const [paso, setPaso] = useState<Paso>('credenciales')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -111,6 +198,9 @@ export function Login({ onListo }: { onListo: (u: Usuario) => void }) {
 
   const volver = () => { setError(''); setAviso(''); setCodigo(''); setPaso('credenciales') }
 
+  if (recuperando) return <Recuperar emailInicial={email} onVolver={() => { setRecuperando(false); setError(''); setAviso('') }}
+    onListo={mensaje => { setRecuperando(false); setPassword(''); setError(''); setAviso(mensaje) }}/>
+
   if (paso === 'codigo') return <MarcoAcceso paso="Paso 2 de 2" titulo="Revisa tu correo" subtitulo={`Enviamos un código de 6 dígitos a ${correo || 'tu correo'}. Vence en 10 minutos.`}>
     <form onSubmit={enviar} className="login-form">
       <ErrorAcceso onClose={() => setError('')}>{error}</ErrorAcceso>
@@ -127,6 +217,7 @@ export function Login({ onListo }: { onListo: (u: Usuario) => void }) {
   return <MarcoAcceso titulo="Bienvenido" subtitulo="Ingresa con tu correo institucional para continuar.">
     <form onSubmit={enviar} className="login-form">
       <ErrorAcceso onClose={() => setError('')}>{error}</ErrorAcceso>
+      {aviso && <div className="login-aviso" role="status"><Icon name="check" size={16}/><span>{aviso}</span></div>}
       <label className="login-campo">
         <span>Correo electrónico</span>
         <div className="login-input"><Icon name="message" size={17}/><input type="email" autoFocus autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} placeholder="nombre@corporacion.cl" required/></div>
@@ -137,7 +228,7 @@ export function Login({ onListo }: { onListo: (u: Usuario) => void }) {
           <button type="button" className="login-ver" onClick={() => setVerPassword(!verPassword)} aria-label={verPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} title={verPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}><Icon name="eye" size={17}/></button></div>
       </label>
       <Enviar ocupado={ocupado} textoOcupado="Ingresando...">Ingresar</Enviar>
-      <p className="login-ayuda">¿Olvidaste tu contraseña? Pide a un administrador que la restablezca.</p>
+      <button type="button" className="login-secundario" onClick={() => { setError(''); setAviso(''); setRecuperando(true) }}><Icon name="key" size={16}/>¿Olvidaste tu contraseña?</button>
     </form>
   </MarcoAcceso>
 }

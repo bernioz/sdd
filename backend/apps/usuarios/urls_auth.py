@@ -9,4 +9,7 @@ urlpatterns = [
     path("2fa/verificar/", v.Verificar2FAView.as_view(), name="auth-2fa-verificar"),
     path("2fa/reenviar/", v.Reenviar2FAView.as_view(), name="auth-2fa-reenviar"),
     path("cambiar-password/", v.CambiarPasswordView.as_view(), name="auth-cambiar-password"),
+    path("recuperar/solicitar/", v.RecuperarSolicitarView.as_view(), name="auth-recuperar-solicitar"),
+    path("recuperar/reenviar/", v.RecuperarReenviarView.as_view(), name="auth-recuperar-reenviar"),
+    path("recuperar/confirmar/", v.RecuperarConfirmarView.as_view(), name="auth-recuperar-confirmar"),
 ]

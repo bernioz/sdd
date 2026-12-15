@@ -332,3 +332,47 @@ def imagen_pagina(original: bytes, indice: int, ancho_px: int = 900) -> bytes:
 def comprobante(datos: DatosFirma) -> bytes:
     """Comprobante descargable de la firma (HU-28)."""
     return _pagina_evidencia("Comprobante de firma electrónica", datos, True)
+
+
+# ------------------------------------------------------- FEA manual (S-152) --
+def _texto(valor):
+    try:
+        return str(valor) if valor is not None else ""
+    except Exception:  # noqa: BLE001 - un texto ilegible no impide reconocer la firma
+        return ""
+
+
+def firmas_digitales(contenido: bytes) -> list[dict]:
+    """
+    Firmas digitales incrustadas en el PDF (campos /Sig con valor y /ByteRange).
+    Solo reconoce que existan: NO valida la criptografía ni el certificado
+    (eso requiere pyHanko, ver docs/fea.md). Devuelve nombre, fecha y formato
+    declarados en cada firma.
+    """
+    try:
+        documento = pikepdf.open(io.BytesIO(contenido))
+    except pikepdf.PasswordError as exc:
+        raise ErrorPDF("El PDF está protegido con contraseña.") from exc
+    except pikepdf.PdfError as exc:
+        raise ErrorPDF("El PDF está dañado o no es un PDF válido.") from exc
+    encontradas, vistos = [], set()
+    with documento:
+        for objeto in documento.objects:
+            if not isinstance(objeto, pikepdf.Dictionary):
+                continue
+            valor = objeto.get("/V") if objeto.get("/FT") == pikepdf.Name.Sig else None
+            firma = valor if isinstance(valor, pikepdf.Dictionary) else (
+                objeto if objeto.get("/Type") == pikepdf.Name.Sig else None
+            )
+            if firma is None or "/ByteRange" not in firma or "/Contents" not in firma:
+                continue
+            clave = firma.objgen if firma.is_indirect else id(firma)
+            if clave in vistos:
+                continue
+            vistos.add(clave)
+            encontradas.append({
+                "nombre": _texto(firma.get("/Name")),
+                "fecha": _texto(firma.get("/M")),
+                "formato": _texto(firma.get("/SubFilter")).lstrip("/"),
+            })
+    return encontradas

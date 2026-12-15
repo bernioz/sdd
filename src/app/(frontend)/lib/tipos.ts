@@ -67,7 +67,7 @@ export type Version = {
   flujo: { requiere_aprobacion: boolean; tipo_firma: TipoFirma; aprobador: UsuarioResumen | null; firmante: UsuarioResumen | null; origen: string; origen_id: number | null }
   creada_por: UsuarioResumen; fecha_creacion: string; es_actual: boolean
 }
-export type AccionFirma = { visible: boolean; habilitado: boolean; codigo: string | null; motivo: string | null }
+export type AccionFirma = { visible: boolean; habilitado: boolean; codigo: string | null; motivo: string | null; aviso?: string | null }
 export type DocumentoDetalle = DocumentoLista & {
   version_actual: Version; progreso: { estado: Estado; etiqueta: string; situacion: 'completado' | 'actual' | 'pendiente' }[]
   migas: Miga[]; mi_nivel_acceso: NivelAcceso; puede_editar: boolean; tiene_versiones_firmadas: boolean; numero_versiones: number
@@ -95,6 +95,7 @@ export type Verificacion = { token_confirmacion: string; expira: string; pregunt
 export type Firma = {
   id: number; version: number; firmante: UsuarioResumen; tipo_firma: TipoFirma; metodo: string; metodo_etiqueta: string
   fecha: string; ip: string | null; codigo_verificacion: string; sha256_original: string; sha256_sellado: string; estado_validez: string
+  detalle_fea?: { archivo_subido: string; firmas_detectadas: { nombre: string; fecha: string; formato: string }[]; conserva_original: boolean; aviso_certificado: string | null } | null
 }
 export type IntegridadFirma = { firma_id: number; version: number; codigo_verificacion: string; integro: boolean; resultado: string; detalle: Record<string, unknown>; verificado_en: string }
 export type VerificacionFirma = IntegridadFirma & { documento: { id: number; titulo: string; carpeta: string }; firmante: string; cargo_firmante: string; tipo_firma: string; fecha_firma: string }

@@ -148,6 +148,19 @@ class CambiarPasswordSerializer(serializers.Serializer):
         return _validar_password(valor, self.context["request"].user)
 
 
+class RecuperarSolicitudSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class RecuperarConfirmarSerializer(serializers.Serializer):
+    codigo = serializers.RegexField(r"^\d{6}$", error_messages={"invalid": "El código tiene 6 dígitos."})
+    nueva = serializers.CharField(trim_whitespace=False)
+
+
+class MensajeSerializer(serializers.Serializer):
+    mensaje = serializers.CharField()
+
+
 class EstadoLoginSerializer(serializers.Serializer):
     estado = serializers.ChoiceField(choices=["autenticado", "requiere_2fa"])
     usuario = UsuarioSerializer(required=False, allow_null=True)

@@ -1,20 +1,21 @@
-# Firma electrónica avanzada (FEA): estado y lo que falta definir
+# Firma electrónica avanzada (FEA)
 
-**Estado (Fase 5):** el método de firma con FEA está por definir con el cliente. Están listos:
+**Estado (15/12/2026, S-152): implementada la opción A, manual, sin validación criptográfica.**
 
-- El botón «Firmar con FEA» en la API (`acciones_firma.fea` en el detalle del documento) y
-  `POST /documentos/{id}/firma-fea/iniciar/`, que valida en el servidor todas las precondiciones de CU-04:
-  - el documento está Por firmar y exige FEA;
-  - el usuario es el Firmante FEA asignado y no es el autor;
-  - hay un certificado registrado y vigente (A5).
+- `POST /documentos/{id}/firma-fea/iniciar/`: valida que el usuario sea el Firmante FEA asignado (no el autor), que el
+  documento esté Por firmar con FEA y sea PDF. Devuelve `aviso_certificado` si el certificado registrado falta o
+  venció (ya no bloquea).
+- El firmante descarga el PDF (`/documentos/{id}/descargar/`), lo firma fuera con su certificado y lo sube con
+  `POST /documentos/{id}/firma-fea/subir/` (multipart `archivo`).
+- Se exige un PDF válido con al menos una firma digital incrustada (`apps/firmas/pdf.py::firmas_digitales`). El PDF
+  subido queda como archivo firmado de la versión, sin re-sellar; evidencia en `Firma.detalle_fea`.
+- Pendiente (opcional): los puntos 1 a 5 de validación con pyHanko descritos abajo.
 
-  Mientras no se defina el método responde `503 fea_no_disponible`.
-- El registro del certificado del Firmante FEA (HU-04), con su estado (Activo, Por vencer o Vencido), su
-  historial y la auditoría.
-- El aviso a los administradores y al Firmante FEA 30 días antes del vencimiento y al vencer, y el aviso
-  destacado en `/panel/` (HU-32).
+Lógica en `apps/firmas/fea.py`.
 
-El punto de conexión es `apps/firmas/fea.py` (`FIRMA_FEA_METODO`, `METODOS_IMPLEMENTADOS`).
+**Probar sin el certificado (solo desarrollo):** `python manage.py simular_firma_fea pendiente.pdf [salida.pdf] [--nombre "..."]`
+agrega al final del PDF un campo de firma digital simulado (no criptográfico), como una actualización incremental, y deja
+el resultado listo para subirlo en «Firmar con FEA».
 
 ## Opción A: manual asistida (CU-04, lo planificado)
 

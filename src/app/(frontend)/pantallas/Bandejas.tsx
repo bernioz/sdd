@@ -81,7 +81,7 @@ export function PorFirmarPantalla() {
         else avisar(d.estado === 'POR_FIRMAR' ? 'Documento aprobado: quedó en «Por firmar».' : d.estado === 'RECHAZADO' ? 'Documento rechazado.' : d.estado === 'CAMBIOS_SOLICITADOS' ? 'Cambios solicitados al autor.' : 'Decisión registrada.')
       }}/>}
     {firmando?.tipo_firma === 'FES' && <FirmaFES documentoId={firmando.id} titulo={firmando.titulo} onClose={cerrarFirma} onFirmado={refrescarPanel}/>}
-    {firmando?.tipo_firma === 'FEA' && <FirmaFEA documentoId={firmando.id} titulo={firmando.titulo} onClose={cerrarFirma}/>}
+    {firmando?.tipo_firma === 'FEA' && <FirmaFEA documentoId={firmando.id} titulo={firmando.titulo} onClose={cerrarFirma} onFirmado={refrescarPanel}/>}
   </div>
 }
 

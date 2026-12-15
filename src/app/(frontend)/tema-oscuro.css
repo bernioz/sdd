@@ -2967,3 +2967,44 @@ html[data-tema="oscuro"] .panel-head>button:hover {
     background: #1c3a41;
     border-color: #36707e
 }
+html[data-tema="oscuro"] .login-secundario {
+    border: 1px solid #2a4854;
+    background: #1b2028;
+    color: #a5e0ef
+}
+html[data-tema="oscuro"] .login-secundario svg {
+    color: #88d7ea
+}
+html[data-tema="oscuro"] .login-secundario:hover {
+    background: #1c3a41;
+    border-color: #36707e
+}
+html[data-tema="oscuro"] .sdd-fea-pasos li {
+    border: 1px solid #28414c;
+    background: #162e34
+}
+html[data-tema="oscuro"] .sdd-fea-pasos li:before {
+    background: #1c3a41;
+    color: #88d7ea
+}
+html[data-tema="oscuro"] .sdd-fea-pasos li.hecho:before {
+    background: #007c99;
+    color: #fff
+}
+html[data-tema="oscuro"] .sdd-fea-pasos strong {
+    color: #c1e1e8
+}
+html[data-tema="oscuro"] .sdd-fea-pasos span {
+    color: #8f9eaf
+}
+html[data-tema="oscuro"] .sdd-fea-archivo {
+    border: 1.5px dashed #3c7b8c;
+    background: #1b2028;
+    color: #a5e0ef
+}
+html[data-tema="oscuro"] .sdd-fea-archivo:hover {
+    background: #1c3a41
+}
+html[data-tema="oscuro"] .sdd-fea-archivo span {
+    color: #a5e0ef !important
+}

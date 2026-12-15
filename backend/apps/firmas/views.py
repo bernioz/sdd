@@ -5,6 +5,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.generics import ListAPIView
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -28,7 +29,9 @@ from .serializers import (
     ConfirmacionSerializer,
     FirmanteDisponibleSerializer,
     FirmaSerializer,
+    InicioFEASerializer,
     InicioFirmaSerializer,
+    SubirFEASerializer,
     IntegridadFirmaSerializer,
     PorFirmarSerializer,
     VerificacionSerializer,
@@ -226,18 +229,39 @@ class ComprobanteView(APIView):
 # ----------------------------------------------------------------------- FEA --
 class IniciarFirmaFEAView(APIView):
     @extend_schema(
-        request=None, responses={409: OpenApiResponse(description="Precondición no cumplida"),
-                                 503: OpenApiResponse(description="fea_no_disponible")},
-        summary="«Firmar con FEA» (CU-04): valida las precondiciones; el método de firma está por definir",
+        request=None,
+        responses={200: InicioFEASerializer, 409: OpenApiResponse(description="Precondición no cumplida")},
+        summary="«Firmar con FEA» (S-152): valida que puedas firmar y entrega las advertencias",
         description=(
-            "Comprueba que el documento esté Por firmar con FEA, que el usuario sea el Firmante FEA asignado "
-            "(no el autor) y que haya un certificado vigente (CU-04 A5: `sin_certificado_fea`, "
-            "`certificado_fea_vencido`). Mientras no se defina el método de firma responde 503 `fea_no_disponible`."
+            "Comprueba que el documento esté Por firmar con FEA, sea PDF y que el usuario sea el Firmante FEA "
+            "asignado (no el autor). Si el certificado registrado falta o venció, lo informa en "
+            "`aviso_certificado` sin impedir la firma."
         ),
     )
     def post(self, request, pk):
         documento = _documento(request, pk, "firma_fea_iniciar")
-        fea.iniciar_firma_fea(Contexto.desde_request(request), documento)
+        return Response(InicioFEASerializer(fea.iniciar_firma_fea(Contexto.desde_request(request), documento)).data)
+
+
+class SubirFirmaFEAView(APIView):
+    parser_classes = [MultiPartParser, FormParser]
+
+    @extend_schema(
+        request={"multipart/form-data": SubirFEASerializer},
+        responses={201: FirmaSerializer},
+        summary="Subir el PDF firmado con FEA fuera del sistema (S-152)",
+        description=(
+            "El Firmante FEA asignado sube el PDF que firmó con su certificado. Debe ser un PDF con al menos una "
+            "firma digital incrustada (`pdf_sin_firma_digital`); no se valida el certificado. El documento pasa a "
+            "Firmado y el PDF subido queda como el archivo firmado de la versión."
+        ),
+    )
+    def post(self, request, pk):
+        documento = _documento(request, pk, "firma_fea_subir")
+        entrada = SubirFEASerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        firma = fea.firmar_fea_manual(Contexto.desde_request(request), documento, entrada.validated_data["archivo"])
+        return Response(FirmaSerializer(firma, context={"request": request}).data, status=201)
 
 
 class CertificadoFEAView(APIView):

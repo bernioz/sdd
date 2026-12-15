@@ -11,6 +11,9 @@ MFA_RESTABLECIDO = "auth.mfa_restablecido"
 MFA_CODIGO_ENVIADO = "auth.mfa_codigo_enviado"
 PASSWORD_CAMBIADA = "auth.password_cambiada"
 PASSWORD_RESTABLECIDA = "auth.password_restablecida"
+PASSWORD_RECUPERACION_SOLICITADA = "auth.password_recuperacion_solicitada"
+PASSWORD_RECUPERACION_FALLIDA = "auth.password_recuperacion_fallida"
+PASSWORD_RECUPERADA = "auth.password_recuperada"
 
 # Usuarios y permisos
 USUARIO_CREADO = "usuario.creado"

@@ -117,7 +117,7 @@ def acciones_firma(usuario, documento):
     administradores y lectores lo ven deshabilitado, HU-29). `habilitado`: este
     usuario puede usarlo ahora; si no, `codigo` y `motivo` explican por qué.
     """
-    from .fea import bloqueo_fea
+    from .fea import aviso_certificado, bloqueo_fea
 
     version = documento.version_actual
     resultado = {}
@@ -129,7 +129,7 @@ def acciones_firma(usuario, documento):
         bloqueo = None
         if visible:
             bloqueo = bloqueo_para_firmar(usuario, documento)
-            if bloqueo is None and tipo == TipoFirma.FES and version.extension != "pdf":
+            if bloqueo is None and version.extension != "pdf":
                 bloqueo = ("requiere_pdf", "Solo se firman documentos PDF.")
             if bloqueo is None and tipo == TipoFirma.FEA:
                 bloqueo = bloqueo_fea()
@@ -138,6 +138,8 @@ def acciones_firma(usuario, documento):
             "habilitado": visible and bloqueo is None,
             "codigo": bloqueo[0] if bloqueo else None,
             "motivo": bloqueo[1] if bloqueo else None,
+            # FEA (S-152): el certificado registrado ya no bloquea, solo se advierte.
+            "aviso": aviso_certificado() if visible and bloqueo is None and tipo == TipoFirma.FEA else None,
         }
     return resultado
 

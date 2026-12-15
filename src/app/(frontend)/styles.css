@@ -746,3 +746,20 @@ body:has(.login){min-width:0}
 .panel-head>button{height:34px;padding:0 12px 0 14px;display:inline-flex;align-items:center;gap:6px;border:1px solid #d3e3e9;border-radius:9px;background:#fff;color:#00556b;font-size:13px;font-weight:600;box-shadow:0 1px 2px rgba(16,40,48,.06);transition:background .15s,border-color .15s}
 .panel-head>button svg{color:#007c99}
 .panel-head>button:hover{background:#e6f6fa;border-color:#9fd3e0}
+/* Botón secundario del acceso («¿Olvidaste tu contraseña?», «Volver»): con borde, no texto suelto (S-151). */
+.login-secundario{height:42px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid #d3e3e9;border-radius:10px;background:#fff;color:#00556b;font-size:14px;font-weight:600;transition:background .15s,border-color .15s}
+.login-secundario svg{color:#007c99}
+.login-secundario:hover{background:#e6f6fa;border-color:#9fd3e0}
+.login-secundario.volver svg{transform:rotate(180deg)}
+/* Asistente de FEA manual (S-152). */
+.sdd-fea-pasos{margin:4px 0 16px;padding:0;list-style:none;counter-reset:paso;display:flex;flex-direction:column;gap:12px}
+.sdd-fea-pasos li{counter-increment:paso;position:relative;padding:14px 16px 14px 56px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;border:1px solid #dbe7ec;border-radius:10px;background:#f8fcfd}
+.sdd-fea-pasos li:before{content:counter(paso);position:absolute;left:16px;top:14px;width:26px;height:26px;display:grid;place-items:center;border-radius:50%;background:#e6f6fa;color:#007c99;font-size:13px;font-weight:700}
+.sdd-fea-pasos li.hecho:before{content:"✓";background:#007c99;color:#fff}
+.sdd-fea-pasos strong{color:#15333a;font-size:14px}
+.sdd-fea-pasos span{color:#5d6f82;font-size:13px;line-height:1.45}
+.sdd-fea-pasos .button{margin-top:4px}
+.sdd-fea-archivo{margin-top:4px;height:40px;padding:0 14px;display:inline-flex;align-items:center;gap:8px;border:1.5px dashed #8fcbdb;border-radius:9px;background:#fff;color:#00556b;font-size:13px;font-weight:600;cursor:pointer}
+.sdd-fea-archivo:hover{background:#e6f6fa}
+.sdd-fea-archivo input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.sdd-fea-archivo span{color:#00556b!important;font-size:13px!important}

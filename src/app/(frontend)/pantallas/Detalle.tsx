@@ -124,6 +124,13 @@ function TabFirmas({ doc, onFirmarFES, onFirmarFEA }: { doc: DocumentoDetalle; o
       <div className="signature-card-head"><Avatar nombre={f.firmante.nombre_completo} id={f.firmante.id}/><div><strong>{f.firmante.nombre_completo}</strong><small>{f.firmante.email}</small></div><Status>Firmado</Status></div>
       <Info label="Tipo de firma" value={TIPOS_FIRMA[f.tipo_firma]}/><Info label="Versión" value={`v${f.version}`}/><Info label="Fecha y hora" value={fechaHora(f.fecha)}/><Info label="Dirección IP" value={f.ip ?? '—'}/>
       <Info label="Método" value={f.metodo_etiqueta}/><Info label="Código" value={f.codigo_verificacion}/><Info label="Validez" value={f.estado_validez}/>
+      {f.detalle_fea && <>
+        <Info label="Firma digital detectada" value={f.detalle_fea.firmas_detectadas.map(x => [x.nombre || 'Sin nombre', x.formato].filter(Boolean).join(' · ')).join('; ') || '—'}/>
+        <Info label="Archivo subido" value={f.detalle_fea.archivo_subido}/>
+        {!f.detalle_fea.conserva_original && <small className="sdd-ayuda">El PDF firmado no conserva byte a byte el original (algunas herramientas reescriben el archivo al firmar). Revisa que su contenido sea el mismo.</small>}
+        {f.detalle_fea.aviso_certificado && <small className="sdd-ayuda">Al firmar: {f.detalle_fea.aviso_certificado}</small>}
+        <small className="sdd-ayuda">Se comprobó que el PDF trae una firma digital; el certificado no se validó en el sistema.</small>
+      </>}
       {r && (typeof r === 'string' ? <Alerta>{r}</Alerta> : <Alerta tipo={r.integro ? 'ok' : 'error'}>{r.resultado}</Alerta>)}
       <div className="sdd-acciones"><a className="button secondary" href={urlApi(`/firmas/${f.id}/comprobante/`)}><Icon name="download" size={17}/><span>Comprobante</span></a><Button variant="ghost" icon="shield" onClick={() => verificar(f.id)}>Verificar integridad</Button></div>
     </div> })}
@@ -286,6 +293,6 @@ export function Detalle() {
       }}/>}
     {modal === 'solicitud' && <ModalSolicitudFlujo doc={d} onClose={() => setModal(null)} onListo={() => { setModal(null); avisar('Solicitud enviada.'); doc.recargar() }}/>}
     {modal === 'fes' && <FirmaFES documentoId={d.id} titulo={d.titulo} onClose={() => { setModal(null); doc.recargar() }} onFirmado={() => refrescarPanel()}/>}
-    {modal === 'fea' && <FirmaFEA documentoId={d.id} titulo={d.titulo} onClose={() => setModal(null)}/>}
+    {modal === 'fea' && <FirmaFEA documentoId={d.id} titulo={d.titulo} onClose={() => { setModal(null); doc.recargar() }} onFirmado={() => refrescarPanel()}/>}
   </div>
 }

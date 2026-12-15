@@ -142,6 +142,7 @@ class AccionFirmaSerializer(serializers.Serializer):
     habilitado = serializers.BooleanField(help_text="Este usuario puede usarlo ahora.")
     codigo = serializers.CharField(allow_null=True)
     motivo = serializers.CharField(allow_null=True, help_text="Por qué está deshabilitado.")
+    aviso = serializers.CharField(allow_null=True, required=False, help_text="Advertencia que no impide firmar (FEA: certificado).")
 
 
 class AccionesFirmaSerializer(serializers.Serializer):

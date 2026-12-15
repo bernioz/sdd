@@ -103,7 +103,7 @@ La lógica de negocio vive en `services.py` (y en `acceso.py` / `autenticacion.p
 | Método | Ruta | Quién |
 |---|---|---|
 | GET | `/auth/sesion/` | todos |
-| POST | `/auth/login/`, `/auth/logout/`, `/auth/2fa/{verificar,reenviar}/`, `/auth/cambiar-password/` | según el flujo |
+| POST | `/auth/login/`, `/auth/logout/`, `/auth/2fa/{verificar,reenviar}/`, `/auth/cambiar-password/`, `/auth/recuperar/{solicitar,reenviar,confirmar}/` (S-151) | según el flujo |
 | GET/POST/PATCH | `/usuarios/`, `/usuarios/{id}/` | administrador |
 | POST | `/usuarios/{id}/{desactivar,activar,restablecer-password}/` | administrador |
 | GET/POST/PATCH | `/areas/`, `/areas/{id}/` | leer: administrador y Firmante FEA; escribir: administrador |
@@ -139,7 +139,8 @@ La lógica de negocio vive en `services.py` (y en `acceso.py` / `autenticacion.p
 | GET | `/documentos/{id}/firmas/` | Lectura: pestaña «Firmas» (HU-28) |
 | GET | `/firmas/{id}/comprobante/`, `/firmas/{id}/integridad/` | Lectura |
 | GET | `/firmas/verificar/{codigo}/` | administrador (el código va impreso en el timbre y en el pie del PDF) |
-| POST | `/documentos/{id}/firma-fea/iniciar/` | Firmante FEA asignado: «Firmar con FEA». Valida las precondiciones; por ahora responde `503 fea_no_disponible` (ver `docs/fea.md`) |
+| POST | `/documentos/{id}/firma-fea/iniciar/` | Firmante FEA asignado: valida que pueda firmar con FEA y avisa si el certificado registrado falta o venció (S-152) |
+| POST | `/documentos/{id}/firma-fea/subir/` (multipart `archivo`) | Firmante FEA asignado: sube el PDF firmado fuera del sistema; debe traer una firma digital (S-152, `docs/fea.md`) |
 | GET / POST | `/firmante-fea/certificado/` | administradores y Firmante FEA / administrador: certificado del Firmante FEA (HU-04, HU-32) |
 | GET | `/documentos/seguimiento/?etapa=en_curso\|devueltos\|terminados` | autenticado: los documentos que subió, con progreso, firmante y última decisión (S-149) |
 | GET | `/aprobaciones/pendientes/` | firmante o aprobador (los que le toca revisar) / administrador (todos, solo lectura) (HU-20, S-148) |

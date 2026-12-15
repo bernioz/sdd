@@ -89,7 +89,7 @@ def test_fes_sin_qr_en_el_pdf_sellado_ni_en_el_comprobante():
 def test_botones_documento_fes(subir, autor, ctx_de, firmante, cliente, cliente_verificado):
     d = subir("fes", ctx=ctx_de(autor), archivo=pdf_real())
     del_firmante = _acciones(cliente_verificado(firmante), d)
-    assert del_firmante["fes"] == {"visible": True, "habilitado": True, "codigo": None, "motivo": None}
+    assert del_firmante["fes"] == {"visible": True, "habilitado": True, "codigo": None, "motivo": None, "aviso": None}
     assert del_firmante["fea"]["visible"] is False
 
     del_autor = _acciones(cliente(autor), d)
@@ -104,49 +104,102 @@ def test_sin_firma_pendiente_no_hay_botones(subir, admin, cliente):
     assert not acciones_doc["fes"]["visible"] and not acciones_doc["fea"]["visible"]
 
 
-def test_boton_fea_exige_certificado_y_metodo(doc_fea, c_fea, registrar, admin, cliente):
+def test_boton_fea_habilitado_y_el_certificado_solo_avisa(doc_fea, c_fea, registrar, admin, cliente):
+    """S-152: la FEA es manual; sin certificado registrado (o vencido) se puede firmar, con aviso."""
     fea = _acciones(c_fea, doc_fea)["fea"]
-    assert fea["visible"] and not fea["habilitado"] and fea["codigo"] == "sin_certificado_fea"
+    assert fea["visible"] and fea["habilitado"] and "certificado" in fea["aviso"].lower()
     assert _acciones(c_fea, doc_fea)["fes"]["visible"] is False
 
     registrar()
     fea = _acciones(c_fea, doc_fea)["fea"]
-    assert fea["codigo"] == "fea_no_disponible" and "por definir" in fea["motivo"]
+    assert fea["habilitado"] and fea["aviso"] is None
 
     del_admin = _acciones(cliente(admin), doc_fea)["fea"]  # HU-29: lo ve, sin poder firmar
-    assert del_admin["visible"] and del_admin["codigo"] == "no_es_firmante_asignado"
+    assert del_admin["visible"] and del_admin["codigo"] == "no_es_firmante_asignado" and del_admin["aviso"] is None
 
 
-# ------------------------------------------------------ «Firmar con FEA» --
+# ------------------------------------------------------ «Firmar con FEA» (manual, S-152) --
 def _iniciar_fea(c, documento):
     return c.post(f"{DOC}{documento.pk}/firma-fea/iniciar/")
 
 
-def test_firmar_con_fea_valida_precondiciones(doc_fea, c_fea, registrar):
-    r = _iniciar_fea(c_fea, doc_fea)  # CU-04 A5
-    assert r.status_code == 409 and r.data["codigo"] == "sin_certificado_fea"
+def _pdf_firmado(base=None, nombre="Firmante FEA"):
+    """PDF con un campo de firma digital (simulado: no es una firma criptográfica real)."""
+    with pikepdf.open(io.BytesIO(base or pdf_real().read())) as documento:
+        firma = documento.make_indirect(pikepdf.Dictionary(
+            Type=pikepdf.Name.Sig, Filter=pikepdf.Name("/Adobe.PPKLite"), SubFilter=pikepdf.Name("/ETSI.CAdES.detached"),
+            ByteRange=pikepdf.Array([0, 10, 20, 30]), Contents=pikepdf.String(b"\x00" * 16), Name=nombre,
+            M="D:20261215120000-03'00'",
+        ))
+        campo = documento.make_indirect(pikepdf.Dictionary(FT=pikepdf.Name.Sig, T="Firma1", V=firma))
+        documento.Root.AcroForm = pikepdf.Dictionary(Fields=pikepdf.Array([campo]), SigFlags=3)
+        salida = io.BytesIO()
+        documento.save(salida)
+    return salida.getvalue()
 
+
+def _subir_fea(c, documento, contenido, nombre="firmado.pdf"):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    archivo = SimpleUploadedFile(nombre, contenido, content_type="application/pdf")
+    return c.post(f"{DOC}{documento.pk}/firma-fea/subir/", {"archivo": archivo}, format="multipart")
+
+
+def test_iniciar_fea_valida_y_avisa_sin_bloquear(doc_fea, c_fea, registrar):
+    r = _iniciar_fea(c_fea, doc_fea)
+    assert r.status_code == 200 and r.data["metodo"] == "manual" and r.data["aviso_certificado"]
     certificado = registrar()
     _vence_en(certificado, -1)
-    assert _iniciar_fea(c_fea, doc_fea).data["codigo"] == "certificado_fea_vencido"
-
+    assert "venci" in _iniciar_fea(c_fea, doc_fea).data["aviso_certificado"].lower()
     _vence_en(certificado, 100)
-    r = _iniciar_fea(c_fea, doc_fea)
-    assert r.status_code == 503 and r.data["codigo"] == "fea_no_disponible"
+    assert _iniciar_fea(c_fea, doc_fea).data["aviso_certificado"] is None
+
+
+def test_flujo_manual_completo(doc_fea, c_fea, firmante_fea, autor, cliente, django_capture_on_commit_callbacks):
+    assert c_fea.get(f"{DOC}{doc_fea.pk}/descargar/").status_code == 200  # 1. descarga el pendiente
+    firmado = _pdf_firmado()
+    with django_capture_on_commit_callbacks(execute=True):
+        r = _subir_fea(c_fea, doc_fea, firmado)  # 2-3. lo firmó fuera y lo sube
+    assert r.status_code == 201, r.data
+    assert r.data["metodo"] == "FEA_MANUAL" and r.data["tipo_firma"] == "FEA"
+    detalle = r.data["detalle_fea"]
+    assert detalle["firmas_detectadas"][0]["nombre"] == "Firmante FEA" and detalle["conserva_original"] is False
+    assert detalle["aviso_certificado"]  # sin certificado registrado: quedó anotado
+
+    doc_fea.refresh_from_db()
+    assert doc_fea.estado == "FIRMADO" and doc_fea.version_actual.firmada
+    # Lo que se descarga ahora es exactamente el PDF firmado subido (sin re-sellar).
+    descarga = cliente(autor).get(f"{DOC}{doc_fea.pk}/descargar/")
+    assert b"".join(descarga.streaming_content) == firmado and "(firmado)" in descarga["Content-Disposition"]
+    evento = EventoAuditoria.objects.get(accion=acciones.DOCUMENTO_FIRMADO)
+    assert evento.actor == firmante_fea and evento.datos["metodo"] == "FEA_MANUAL"
+    assert Notificacion.objects.filter(usuario=autor, tipo=eventos.DOCUMENTO_FIRMADO).exists()
+    # Ya firmado: no se puede volver a subir (el firmante ya no participa: ni siquiera lo ve).
+    assert _subir_fea(c_fea, doc_fea, firmado).status_code in (404, 409)
+
+
+def test_pdf_sin_firma_digital_se_rechaza(doc_fea, c_fea):
+    r = _subir_fea(c_fea, doc_fea, pdf_real().read())
+    assert r.status_code == 400 and r.data["codigo"] == "pdf_sin_firma_digital"
+    r = _subir_fea(c_fea, doc_fea, b"no es un pdf", nombre="x.pdf")
+    assert r.status_code == 400
+    doc_fea.refresh_from_db()
+    assert doc_fea.estado == "POR_FIRMAR" and not doc_fea.version_actual.firmada
+
+
+def test_solo_el_firmante_fea_asignado(doc_fea, admin, autor, firmante, dar_permiso, carpeta, cliente, cliente_verificado):
+    dar_permiso(firmante, carpeta, NivelAcceso.LECTURA)
+    firmado = _pdf_firmado()
+    assert _iniciar_fea(cliente(admin), doc_fea).data["codigo"] == "no_es_firmante_asignado"
+    assert _iniciar_fea(cliente_verificado(firmante), doc_fea).status_code == 403
+    assert _iniciar_fea(cliente(autor), doc_fea).status_code == 403
+    for c in (cliente(admin), cliente_verificado(firmante), cliente(autor)):
+        assert _subir_fea(c, doc_fea, firmado).status_code in (403, 409)
     doc_fea.refresh_from_db()
     assert doc_fea.estado == "POR_FIRMAR"
 
 
-def test_solo_el_firmante_fea_asignado(doc_fea, registrar, admin, autor, firmante, dar_permiso, carpeta, cliente, cliente_verificado):
-    registrar()
-    dar_permiso(firmante, carpeta, NivelAcceso.LECTURA)
-    assert _iniciar_fea(cliente(admin), doc_fea).data["codigo"] == "no_es_firmante_asignado"
-    assert _iniciar_fea(cliente_verificado(firmante), doc_fea).status_code == 403
-    assert _iniciar_fea(cliente(autor), doc_fea).status_code == 403
-
-
-def test_documento_fes_no_se_firma_con_fea(subir, autor, ctx_de, firmante, cliente_verificado, registrar):
-    registrar()
+def test_documento_fes_no_se_firma_con_fea(subir, autor, ctx_de, firmante, cliente_verificado):
     d = subir("fes", ctx=ctx_de(autor), archivo=pdf_real())
     r = _iniciar_fea(cliente_verificado(firmante), d)
     assert r.status_code == 409 and r.data["codigo"] == "requiere_fes"
@@ -256,3 +309,17 @@ def test_aviso_destacado_en_el_panel(registrar, c_fea, admin, cliente, crear_usu
     assert aviso["estado"] == "POR_VENCER" and aviso["destacado"] and aviso["dias_restantes"] == 12
     assert "12 días" in aviso["mensaje"]
     assert cliente(crear_usuario()).get("/api/v1/panel/").data["certificado_fea"] is None
+
+
+def test_comando_simular_firma_fea_conserva_el_original(doc_fea, c_fea, tmp_path, settings):
+    """El comando de desarrollo produce un PDF que el flujo manual acepta y que conserva el original."""
+    from django.core.management import call_command
+
+    settings.DEBUG = True
+    descargado = b"".join(c_fea.get(f"{DOC}{doc_fea.pk}/descargar/").streaming_content)
+    (tmp_path / "pendiente.pdf").write_bytes(descargado)
+    call_command("simular_firma_fea", str(tmp_path / "pendiente.pdf"), str(tmp_path / "firmado.pdf"), nombre="Ana FEA")
+    r = _subir_fea(c_fea, doc_fea, (tmp_path / "firmado.pdf").read_bytes())
+    assert r.status_code == 201, r.data
+    assert r.data["detalle_fea"]["conserva_original"] is True
+    assert r.data["detalle_fea"]["firmas_detectadas"][0]["nombre"] == "Ana FEA"

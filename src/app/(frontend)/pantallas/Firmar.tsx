@@ -181,23 +181,63 @@ export function FirmaFES({ documentoId, titulo, onClose, onFirmado }: { document
   </Modal>
 }
 
-/** «Firmar con FEA»: valida las precondiciones en el servidor; el método está por definir (docs/fea.md). */
-export function FirmaFEA({ documentoId, titulo, onClose }: { documentoId: number; titulo: string; onClose: () => void }) {
-  const [estado, setEstado] = useState<'confirmar' | 'resultado'>('confirmar')
-  const [mensaje, setMensaje] = useState('')
+/**
+ * «Firmar con FEA» manual (S-152): el Firmante FEA descarga el PDF, lo firma fuera
+ * del sistema con su certificado y sube el PDF firmado. El sistema exige que traiga
+ * una firma digital; el certificado registrado solo genera un aviso.
+ */
+export function FirmaFEA({ documentoId, titulo, onClose, onFirmado }: { documentoId: number; titulo: string; onClose: () => void; onFirmado?: () => void }) {
+  const { abrirDocumento } = useApp()
+  const [inicio, setInicio] = useState<{ metodo: string; aviso_certificado: string | null } | null>(null)
+  const [errorInicio, setErrorInicio] = useState('')
+  const [descargado, setDescargado] = useState(false)
+  const [archivo, setArchivo] = useState<File | null>(null)
+  const [confirmo, setConfirmo] = useState(false)
+  const [firma, setFirma] = useState<Firma | null>(null)
+  const [error, setError] = useState('')
   const [ocupado, setOcupado] = useState(false)
-  const iniciar = async () => {
-    setOcupado(true)
-    try { await api(`/documentos/${documentoId}/firma-fea/iniciar/`, { method: 'POST' }); setMensaje('') } catch (e) { setMensaje(mensajeDe(e)) }
-    setOcupado(false)
-    setEstado('resultado')
+
+  useEffect(() => {
+    api<{ metodo: string; aviso_certificado: string | null }>(`/documentos/${documentoId}/firma-fea/iniciar/`, { method: 'POST' })
+      .then(setInicio).catch(e => setErrorInicio(mensajeDe(e)))
+  }, [documentoId])
+
+  const subir = async () => {
+    if (!archivo) return
+    setOcupado(true); setError('')
+    try {
+      const form = new FormData()
+      form.append('archivo', archivo)
+      setFirma(await api<Firma>(`/documentos/${documentoId}/firma-fea/subir/`, { method: 'POST', form }))
+      onFirmado?.()
+    } catch (e) { setError(mensajeDe(e)) } finally { setOcupado(false) }
   }
-  if (estado === 'resultado') return <Modal eyebrow="FIRMA ELECTRÓNICA AVANZADA" titulo="Firmar con FEA" onClose={onClose} footer={<Button onClick={onClose}>Entendido</Button>}>
-    <div className="sdd-resultado aviso"><span><Icon name="warning" size={26}/></span><p>{mensaje || 'No se pudo iniciar la firma.'}</p></div>
-    <small className="sdd-ayuda">El documento sigue «Por firmar». El método de firma FEA (manual asistido o integración con el proveedor) se definirá con el cliente.</small>
+
+  if (firma) return <Modal titulo="Documento firmado con FEA" onClose={onClose} footer={<>
+    <a className="button secondary" href={urlApi(`/firmas/${firma.id}/comprobante/`)}><Icon name="download" size={17}/><span>Descargar comprobante</span></a>
+    <Button onClick={() => { onClose(); abrirDocumento(documentoId) }}>Ver documento</Button></>}>
+    <div className="sdd-resultado ok"><span><Icon name="check" size={28}/></span><p>Se guardó el PDF firmado y el documento quedó Firmado y bloqueado. Desde ahora, «Descargar» entrega el PDF que subiste.</p></div>
+    <div className="signature-receipt"><div><small>Firmante</small><strong>{firma.firmante.nombre_completo}</strong></div><div><small>Tipo</small><strong>{TIPOS_FIRMA.FEA}</strong></div><div><small>Fecha y hora</small><strong>{fechaHora(firma.fecha)}</strong></div><div><small>Código de registro</small><strong>{firma.codigo_verificacion}</strong></div></div>
   </Modal>
-  return <Modal eyebrow="FIRMA ELECTRÓNICA AVANZADA" titulo="¿Estás seguro de que quieres firmar este documento?" subtitulo={titulo} onClose={onClose} footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button icon="shield" onClick={iniciar} disabled={ocupado}>Continuar</Button></>}>
-    <label className="readonly-field"><span>Tipo de firma</span><div><Icon name="shield" size={16}/><strong>{TIPOS_FIRMA.FEA as string}</strong></div><small>Se firma con el certificado del Firmante FEA designado.</small></label>
+
+  if (errorInicio) return <Modal eyebrow="FIRMA ELECTRÓNICA AVANZADA" titulo="Firmar con FEA" onClose={onClose} footer={<Button onClick={onClose}>Entendido</Button>}>
+    <div className="sdd-resultado aviso"><span><Icon name="warning" size={26}/></span><p>{errorInicio}</p></div>
+  </Modal>
+
+  return <Modal ancho={640} eyebrow="FIRMA ELECTRÓNICA AVANZADA" titulo="Firmar con FEA" subtitulo={titulo} onClose={onClose} footer={<>
+    <Button variant="ghost" onClick={onClose}>Cancelar</Button>
+    <Button icon="shield" onClick={subir} disabled={!inicio || !archivo || !confirmo || ocupado}>{ocupado ? 'Subiendo...' : 'Subir PDF firmado'}</Button></>}>
+    <Alerta onClose={() => setError('')}>{error}</Alerta>
+    {inicio?.aviso_certificado && <Alerta tipo="aviso">{inicio.aviso_certificado} Puedes firmar igual; quedará anotado.</Alerta>}
+    <ol className="sdd-fea-pasos">
+      <li className={descargado ? 'hecho' : ''}><strong>Descarga el documento</strong><span>Es la versión aprobada, tal como está pendiente de firma.</span>
+        <a className="button secondary" href={urlApi(`/documentos/${documentoId}/descargar/`)} onClick={() => setDescargado(true)}><Icon name="download" size={17}/><span>Descargar PDF</span></a></li>
+      <li><strong>Fírmalo con tu certificado FEA</strong><span>Usa tu herramienta de siempre (token, tarjeta o firma en la nube). No cambies el contenido: solo agrega tu firma digital.</span></li>
+      <li className={archivo ? 'hecho' : ''}><strong>Sube el PDF firmado</strong><span>Debe traer la firma digital incrustada; si no, el sistema lo rechaza.</span>
+        <label className="sdd-fea-archivo"><input type="file" accept="application/pdf,.pdf" onChange={e => { setArchivo(e.target.files?.[0] ?? null); setError('') }}/>
+          <Icon name="upload" size={17}/><span>{archivo ? archivo.name : 'Elegir PDF firmado'}</span></label></li>
+    </ol>
+    <label className="sdd-check"><input type="checkbox" checked={confirmo} onChange={e => setConfirmo(e.target.checked)}/>Confirmo que este PDF es el documento firmado con mi certificado FEA. Al subirlo, el documento quedará Firmado y bloqueado.</label>
   </Modal>
 }
 
