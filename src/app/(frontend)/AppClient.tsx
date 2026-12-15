@@ -10,7 +10,6 @@ import { Avatar, Cargando, Icon, useDesplegable, type IconName } from './ui'
 import { CambiarPassword, Login, MarcoAcceso } from './pantallas/Acceso'
 import { Administracion, Directorio } from './pantallas/Administracion'
 import { Borradores } from './pantallas/Borradores'
-import { Auditoria } from './pantallas/Auditoria'
 import { PorFirmarPantalla, Solicitudes } from './pantallas/Bandejas'
 import { Seguimiento } from './pantallas/Seguimiento'
 import { CreateFilePage } from './pantallas/CrearArchivo'
@@ -144,8 +143,6 @@ function Buscador() {
   </form>
 }
 
-const ADMIN_SECCIONES: [string, IconName][] = [['Usuarios', 'users'], ['Áreas', 'tag'], ['Permisos por carpeta', 'lock'], ['Reglas por categoría', 'tag'], ['Reglas por carpeta', 'folder'], ['Firmante FEA', 'shield'], ['Verificar firma', 'check']]
-
 function BarraSuperior({ onPassword }: { onPassword: () => void }) {
   const { usuario, ruta, ir, panel } = useApp2()
   // Un documento abierto desde una bandeja de Pendientes marca esa bandeja en el menú.
@@ -165,11 +162,8 @@ function BarraSuperior({ onPassword }: { onPassword: () => void }) {
     { etiqueta: 'Crear archivo', icono: 'file', accion: () => ir('crear'), activa: s === 'crear' && !ruta.borradorId },
     { etiqueta: 'Mis borradores', icono: 'clock', accion: () => ir('borradores'), activa: s === 'borradores' || (s === 'crear' && !!ruta.borradorId) },
     { etiqueta: 'Seguimiento', icono: 'eye', accion: () => ir('seguimiento'), activa: s === 'seguimiento' },
-    { etiqueta: 'Crear carpeta', icono: 'plus', accion: () => ir('documentos', { seccion: 'nueva-carpeta' }) },
-  ]
-  const admin: Opcion[] = [
-    ...ADMIN_SECCIONES.map(([t, i]) => ({ etiqueta: t, icono: i, accion: () => ir('administracion', { seccion: t }), activa: s === 'administracion' && (ruta.seccion ?? 'Usuarios') === t })),
-    { etiqueta: 'Registro de actividad', icono: 'clock', accion: () => ir('actividad'), activa: s === 'actividad', separar: true },
+    // S-153: la estructura de carpetas la mantiene solo el administrador.
+    ...(esAdmin(usuario) ? [{ etiqueta: 'Crear carpeta', icono: 'plus' as IconName, accion: () => ir('documentos', { seccion: 'nueva-carpeta' }) }] : []),
   ]
   return <header className="topnav">
     <div className="topnav-franja" aria-hidden="true"/>
@@ -183,7 +177,8 @@ function BarraSuperior({ onPassword }: { onPassword: () => void }) {
         <MenuNav etiqueta="Documentos" activa={['documentos', 'papelera', 'detalle', 'subir', 'crear', 'borradores', 'seguimiento'].includes(s)} opciones={documentos}/>
         {pendientes.length > 0 && <MenuNav etiqueta="Pendientes" activa={['aprobaciones', 'por-firmar', 'solicitudes'].includes(s)} contador={totalPendientes} opciones={pendientes}/>}
         {firmante && <button className={`topnav-link ${s === 'directorio' ? 'on' : ''}`} onClick={() => ir('directorio')}>Usuarios</button>}
-        {esAdmin(usuario) && <MenuNav etiqueta="Administración" activa={s === 'administracion' || s === 'actividad'} opciones={admin}/>}
+        {/* S-154: Administración tiene su propio menú lateral agrupado; aquí basta un enlace. */}
+        {esAdmin(usuario) && <button className={`topnav-link ${s === 'administracion' || s === 'actividad' ? 'on' : ''}`} onClick={() => ir('administracion', { seccion: 'Resumen' })}>Administración</button>}
       </nav>
       <div className="topnav-der">
         <Buscador/>
@@ -212,7 +207,7 @@ function Pantalla({ ruta }: { ruta: Ruta }) {
     case 'por-firmar': return <PorFirmarPantalla key={ruta.seccion ?? 'por-firmar'}/>
     case 'seguimiento': return <Seguimiento/>
     case 'solicitudes': return usuario.rol === 'USUARIO' ? <Seguimiento/> : <Solicitudes/>
-    case 'actividad': return <Auditoria/>
+    case 'actividad': return <Administracion key="actividad"/>
     case 'administracion': return <Administracion key={ruta.seccion ?? ''}/>
     case 'directorio': return <Directorio/>
     default: return <Inicio/>

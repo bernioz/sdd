@@ -28,12 +28,33 @@ export type EstadoLogin = { estado: 'autenticado' | 'requiere_2fa'; usuario?: Us
 export type NivelAcceso = 'SIN_ACCESO' | 'LECTURA' | 'EDICION'
 export type Carpeta = {
   id: number; nombre: string; padre: number | null; padre_visible: number | null; profundidad: number
-  nivel_acceso: NivelAcceso; creada_por: number | null; fecha_creacion: string; fecha_actualizacion: string
+  nivel_acceso: NivelAcceso; compartida: boolean; areas?: AreaResumen[]; creada_por: number | null; fecha_creacion: string; fecha_actualizacion: string
 }
 export type Miga = { id: number; nombre: string }
-export type FilaMatriz = {
-  usuario: UsuarioResumen; nivel_explicito: NivelAcceso | null; nivel_efectivo: NivelAcceso
-  por_rol_administrador: boolean; heredado_de: Miga | null
+/** Acceso por áreas de una carpeta (S-153). */
+export type AccesoCarpeta = {
+  compartida: boolean; compartida_heredada_de: Miga | null
+  areas: AreaResumen[]; areas_heredadas: { area: AreaResumen; desde: Miga }[]
+}
+
+/** Portada de Administración (S-154). */
+export type SeccionAlerta = 'usuarios' | 'areas' | 'carpetas' | 'categorias' | 'firma-fea' | 'registro' | 'documentos'
+export type AlertaAdmin = { codigo: string; nivel: 'critica' | 'aviso'; mensaje: string; seccion: SeccionAlerta }
+export type ResumenAdmin = {
+  alertas: AlertaAdmin[]
+  usuarios: { activos: number; inactivos: number; sin_area: number }
+  areas: { activas: number; sin_integrantes: number }
+  carpetas: { total: number; compartidas: number; sin_acceso: number }
+  categorias: { activas: number; sin_regla: number }
+  firmante_fea: null | {
+    usuario: { id: number; nombre_completo: string }
+    certificado: null | { fecha_vencimiento: string; dias_restantes: number; estado: 'ACTIVO' | 'POR_VENCER' | 'VENCIDO' }
+  }
+  documentos: {
+    dias_estancado: number; estancados: number
+    lista_estancados: { id: number; titulo: string; estado: string; estado_etiqueta: string; dias: number; responsable: string | null }[]
+  }
+  registro: { eventos_hoy: number; ultimo_evento: string | null; integra: boolean | null; fecha_verificacion: string | null }
 }
 
 export type TipoFirma = 'SIN_FIRMA' | 'FES' | 'FEA'

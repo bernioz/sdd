@@ -1,15 +1,18 @@
 """
 Acceso a documentos: único punto de control de la visibilidad.
 
-Público (RN-11): se hereda del nivel efectivo sobre la carpeta.
+Público: lo ve quien ve la carpeta (por su área, por ser compartida o por
+ser firmante, ver `apps.carpetas.acceso`, S-153).
 Restringido: solo los participantes (autor, firmante asignado y aprobador si
-el flujo tiene aprobación, de cualquier versión) y los administradores. La
-matriz de la carpeta NO lo habilita para nadie más (supuestos S-70, S-71).
+el flujo tiene aprobación, de cualquier versión) y los administradores. El
+acceso a la carpeta NO lo habilita para nadie más (supuestos S-70, S-71).
 
 - Sin acceso → 404 (no se revela que el documento existe).
 - Solo lectura → ver, descargar, ver versiones y actividad.
-- Edición → además subir, nuevas versiones, editar metadatos, papelera.
-- Documentos en papelera: solo quienes tienen Edición en la carpeta.
+- Edición → además nuevas versiones, editar metadatos, papelera. Solo la tiene
+  el AUTOR mientras su área tenga acceso a la carpeta, y los administradores
+  (S-153). El autor siempre puede ver sus propios documentos.
+- Documentos en papelera: solo su autor (con Edición) y los administradores.
 
 Todo lo que muestra documentos (listados, búsqueda, contadores, bandejas,
 solicitudes, notificaciones) debe pasar por estas funciones.
@@ -61,10 +64,9 @@ def documentos_visibles(usuario, resolutor=None, *, papelera=False):
     if papelera:
         rutas = Carpeta.objects.filter(id__in=ids).values_list("id", "ruta")
         ids = {cid for cid, ruta in rutas if resolutor.nivel(ruta=ruta) == NivelAcceso.EDICION}
-    publicos = Q(visibilidad=Visibilidad.PUBLICO, carpeta_id__in=ids)
+        return qs.filter(autor=usuario, carpeta_id__in=ids)
+    publicos = Q(visibilidad=Visibilidad.PUBLICO) & (Q(carpeta_id__in=ids) | Q(autor=usuario))
     restringidos = Q(visibilidad=Visibilidad.RESTRINGIDO) & q_participante(usuario)
-    if papelera:
-        restringidos &= Q(carpeta_id__in=ids)
     return qs.filter(publicos | restringidos)
 
 
@@ -99,15 +101,18 @@ def nivel_documento(usuario, documento, resolutor=None):
     nivel = resolutor.nivel(documento.carpeta)
     if usuario.es_admin:
         return nivel
+    es_autor = documento.autor_id == usuario.pk
     if documento.visibilidad == Visibilidad.RESTRINGIDO:
         if not es_participante(usuario, documento):
             return NivelAcceso.SIN_ACCESO
-        return nivel if ORDEN_NIVEL[nivel] >= ORDEN_NIVEL[NivelAcceso.LECTURA] else NivelAcceso.LECTURA
-    if nivel == NivelAcceso.SIN_ACCESO and (
-        es_aprobador_pendiente(usuario, documento) or es_firmante_pendiente(usuario, documento)
+    elif nivel == NivelAcceso.SIN_ACCESO and not (
+        es_autor or es_aprobador_pendiente(usuario, documento) or es_firmante_pendiente(usuario, documento)
     ):
-        return NivelAcceso.LECTURA
-    return nivel
+        return NivelAcceso.SIN_ACCESO
+    # S-153: solo el autor modifica su documento, y solo si su área sigue teniendo acceso a la carpeta.
+    if es_autor and nivel == NivelAcceso.EDICION:
+        return NivelAcceso.EDICION
+    return NivelAcceso.LECTURA
 
 
 def puede_ver(usuario, documento):
@@ -125,7 +130,10 @@ def exigir_acceso(usuario, documento, nivel_minimo=NivelAcceso.LECTURA, resoluto
     if documento.en_papelera and nivel != NivelAcceso.EDICION:
         raise NotFound()
     if ORDEN_NIVEL[nivel] < ORDEN_NIVEL[nivel_minimo]:
-        raise SinPermiso("Necesitas permiso de edición en la carpeta del documento.", codigo="requiere_edicion")
+        raise SinPermiso(
+            "Solo quien subió el documento puede modificarlo (y su área debe tener acceso a la carpeta).",
+            codigo="requiere_edicion",
+        )
     return nivel
 
 

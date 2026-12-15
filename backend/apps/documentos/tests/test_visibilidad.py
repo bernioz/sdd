@@ -144,7 +144,7 @@ def test_pasar_a_restringido_oculta_el_documento(subir, autor, ctx_de, extrano, 
 def test_solo_el_autor_o_un_admin_cambia_la_visibilidad(subir, autor, ctx_de, extrano, cliente):
     d = subir("libre", ctx=ctx_de(autor))
     r = cliente(extrano).patch(f"{URL}{d.pk}/", {"visibilidad": "RESTRINGIDO"}, format="json")
-    assert r.status_code == 403 and r.data["codigo"] == "visibilidad_solo_autor"
+    assert r.status_code == 403 and r.data["codigo"] == "requiere_edicion"  # S-153: nada de lo ajeno se edita
 
 
 # ----------------------------------------------------- auditoría del administrador --

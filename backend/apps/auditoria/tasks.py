@@ -10,7 +10,10 @@ logger = logging.getLogger(__name__)
 @shared_task
 def verificar_cadena_auditoria():
     """Verificación nocturna de la cadena de auditoría."""
+    from apps.core.resumen_admin import recordar_verificacion
+
     resultado = verificar_cadena()
+    recordar_verificacion(resultado)
     if not resultado["integra"]:
         logger.critical("Cadena de auditoría ALTERADA: %s", resultado["primer_error"])
         from django.contrib.auth import get_user_model

@@ -464,14 +464,16 @@ def test_evidencia_inmutable(documento, c_firmante):
             cursor.execute("UPDATE firmas_firma SET ip = '1.1.1.1'")
 
 
-def test_nueva_version_de_un_firmado_conserva_la_firmada(documento, c_firmante, autor, ctx_de):
+def test_un_firmado_no_admite_nueva_version(documento, c_firmante, autor, ctx_de):
+    from apps.core.errores import ErrorNegocio
     from apps.documentos import services as documentos
 
     _firmar_todo(c_firmante, documento)
     documento.refresh_from_db()
-    d = documentos.subir_nueva_version(ctx_de(autor), documento, archivo=pdf_real())
-    assert d.estado == E.EN_REVISION and d.version_actual.numero == 2 and not d.version_actual.firmada
-    assert VersionDocumento.objects.get(documento=d, numero=1).firmada
+    with pytest.raises(ErrorNegocio) as exc:  # S-153
+        documentos.subir_nueva_version(ctx_de(autor), documento, archivo=pdf_real())
+    assert exc.value.codigo == "documento_firmado"
+    assert VersionDocumento.objects.get(documento=documento, numero=1).firmada
 
 
 # --------------------------------------------------------------- «Por firmar» --

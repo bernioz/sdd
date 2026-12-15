@@ -6,6 +6,7 @@ from rest_framework.response import Response
 
 from apps.core.contexto import Contexto
 from apps.core.permisos import EsAdministrador
+from apps.core.resumen_admin import recordar_verificacion
 
 from . import acciones
 from .filters import EventoAuditoriaFilter
@@ -28,6 +29,7 @@ class EventoAuditoriaViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=False, methods=["get"])
     def verificar(self, request):
         resultado = verificar_cadena()
+        recordar_verificacion(resultado)
         with transaction.atomic():
             registrar_evento(
                 Contexto.desde_request(request),

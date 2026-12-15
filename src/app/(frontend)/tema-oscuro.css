@@ -3008,3 +3008,136 @@ html[data-tema="oscuro"] .sdd-fea-archivo:hover {
 html[data-tema="oscuro"] .sdd-fea-archivo span {
     color: #a5e0ef !important
 }
+html[data-tema="oscuro"] .sdd-admin-nav {
+    border: 1px solid #2a3545;
+    background: #1b2028
+}
+html[data-tema="oscuro"] .sdd-admin-nav h6 {
+    color: #7c8898
+}
+html[data-tema="oscuro"] .sdd-admin-nav button {
+    color: #b4c2d5
+}
+html[data-tema="oscuro"] .sdd-admin-nav button svg {
+    color: #8792a2
+}
+html[data-tema="oscuro"] .sdd-admin-nav button:hover {
+    background: #19333b
+}
+html[data-tema="oscuro"] .sdd-admin-nav button.on {
+    background: #007c99;
+    color: #fff
+}
+html[data-tema="oscuro"] .sdd-admin-nav button.on svg {
+    color: #fff
+}
+html[data-tema="oscuro"] .sdd-admin-nav b {
+    background: #46361e;
+    color: #eac286
+}
+html[data-tema="oscuro"] .sdd-admin-nav b.critica {
+    background: #431d1d;
+    color: #e27070
+}
+html[data-tema="oscuro"] .sdd-admin-nav button.on b {
+    background: rgba(255,255,255,.25);
+    color: #fff
+}
+html[data-tema="oscuro"] .sdd-admin-alerta {
+    border: 1px solid #775f33;
+    background: #3e311a;
+    color: #eccd99
+}
+html[data-tema="oscuro"] .sdd-admin-alerta>svg {
+    color: #e3b062
+}
+html[data-tema="oscuro"] .sdd-admin-alerta.critica {
+    border-color: #682c2c;
+    background: #3a1919;
+    color: #e48d8d
+}
+html[data-tema="oscuro"] .sdd-admin-alerta.critica>svg {
+    color: #d65757
+}
+html[data-tema="oscuro"] .sdd-admin-estancados h3 {
+    color: #c1e1e8
+}
+html[data-tema="oscuro"] .sdd-admin-estancados>div {
+    border-top: 1px solid #24303b
+}
+html[data-tema="oscuro"] .sdd-admin-estancados strong {
+    color: #aebed4
+}
+html[data-tema="oscuro"] .sdd-admin-estancados small {
+    color: #8794a6
+}
+html[data-tema="oscuro"] .sdd-admin-tarjeta h3 {
+    color: #8f9eaf
+}
+html[data-tema="oscuro"] .sdd-admin-tarjeta h3 svg {
+    color: #88d7ea
+}
+html[data-tema="oscuro"] .sdd-admin-cifra {
+    color: #c1e1e8
+}
+html[data-tema="oscuro"] .sdd-admin-tarjeta>p {
+    color: #8794a6
+}
+html[data-tema="oscuro"] .sdd-admin-tarjeta>p.sdd-admin-estado.ok {
+    color: #88dfbe
+}
+html[data-tema="oscuro"] .sdd-admin-tarjeta>p.sdd-admin-estado.aviso {
+    color: #e6b471
+}
+html[data-tema="oscuro"] .sdd-admin-tarjeta>p.sdd-admin-estado.critica {
+    color: #d65757
+}
+html[data-tema="oscuro"] .sdd-admin-arbol-head strong {
+    color: #c1e1e8
+}
+html[data-tema="oscuro"] .sdd-admin-arbol ul ul {
+    border-left: 1px solid #293341
+}
+html[data-tema="oscuro"] .sdd-admin-arbol li>button {
+    color: #b4c2d5
+}
+html[data-tema="oscuro"] .sdd-admin-arbol li>button svg {
+    color: #d7a346
+}
+html[data-tema="oscuro"] .sdd-admin-arbol li>button:hover {
+    background: #19333b
+}
+html[data-tema="oscuro"] .sdd-admin-arbol li>button.on {
+    background: #1c3a41;
+    box-shadow: inset 3px 0 #007c99
+}
+html[data-tema="oscuro"] .sdd-admin-arbol li>button small {
+    color: #7c8898
+}
+html[data-tema="oscuro"] .sdd-admin-arbol em.compartida {
+    background: #1c3a41;
+    color: #99dded
+}
+html[data-tema="oscuro"] .sdd-admin-arbol em.sin-acceso {
+    background: #46361e;
+    color: #eac286
+}
+html[data-tema="oscuro"] .sdd-admin-detalle-head small {
+    color: #7c8898
+}
+html[data-tema="oscuro"] .sdd-admin-detalle-head strong {
+    color: #c1e1e8
+}
+html[data-tema="oscuro"] .sdd-admin-regla-texto {
+    background: #192d37;
+    color: #99a9bb
+}
+html[data-tema="oscuro"] .sdd-admin-regla-texto svg {
+    color: #88d7ea
+}
+html[data-tema="oscuro"] .sdd-admin-compartida {
+    border: 1px solid #28414c
+}
+html[data-tema="oscuro"] .sdd-admin-areas h4 {
+    color: #c1e1e8
+}

@@ -3,6 +3,7 @@ import pytest
 from apps.auditoria import acciones
 from apps.auditoria.models import EventoAuditoria
 from apps.carpetas import services as carpetas
+from apps.usuarios.models import Area, Usuario
 
 pytestmark = pytest.mark.django_db
 URL = "/api/v1/categorias/"
@@ -65,7 +66,9 @@ def test_usuarios_ven_solo_activas_y_no_editan(admin, usuario, cliente):
 
 def test_resumen_de_flujo(admin, usuario, aprobador, ctx_admin, cliente, dar_permiso=None):
     carpeta = carpetas.crear_carpeta(ctx_admin, nombre="Legal")
-    carpetas.asignar_permisos(ctx_admin, carpeta, [{"usuario": usuario, "nivel": "EDICION"}])
+    area = Area.objects.create(nombre="Legal")
+    Usuario.objects.filter(pk=usuario.pk).update(area=area)
+    carpetas.configurar_acceso(ctx_admin, carpeta, areas=[area], compartida=False)
     c = cliente(admin)
     pk = c.post(URL, {"nombre": "Contrato", "requiere_aprobacion": True, "tipo_firma": "FES", "aprobador": aprobador.pk},
                 format="json").data["categoria"]["id"]
@@ -96,7 +99,9 @@ def test_regla_de_carpeta(admin, usuario, aprobador, ctx_admin, cliente):
     assert c.delete(f"/api/v1/carpetas/{padre.pk}/regla/").status_code == 204
     assert EventoAuditoria.objects.filter(accion=acciones.REGLA_CARPETA_CAMBIADA).count() == 2
 
-    carpetas.asignar_permisos(ctx_admin, padre, [{"usuario": usuario, "nivel": "EDICION"}])
+    area = Area.objects.create(nombre="Legal")
+    Usuario.objects.filter(pk=usuario.pk).update(area=area)
+    carpetas.configurar_acceso(ctx_admin, padre, areas=[area], compartida=False)
     r = cliente(usuario).put(f"/api/v1/carpetas/{padre.pk}/regla/", {"requiere_aprobacion": False, "tipo_firma": "FES"},
                              format="json")
     assert r.status_code == 403

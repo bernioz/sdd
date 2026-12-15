@@ -763,3 +763,75 @@ body:has(.login){min-width:0}
 .sdd-fea-archivo:hover{background:#e6f6fa}
 .sdd-fea-archivo input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .sdd-fea-archivo span{color:#00556b!important;font-size:13px!important}
+/* Administración: menú lateral agrupado + portada con alertas (S-154). */
+.sdd-admin{display:grid;grid-template-columns:232px minmax(0,1fr);gap:20px;align-items:start}
+.sdd-admin-nav{position:sticky;top:88px;padding:10px;display:flex;flex-direction:column;gap:6px;border:1px solid #e0e5ec;border-radius:12px;background:#fff}
+.sdd-admin-nav h6{margin:10px 10px 4px;color:#7d8999;font-size:11px;font-weight:700;letter-spacing:.7px;text-transform:uppercase}
+.sdd-admin-nav button{width:100%;height:38px;padding:0 10px;display:flex;align-items:center;gap:10px;border-radius:8px;color:#2c3a4e;font-size:13px;text-align:left}
+.sdd-admin-nav button svg{color:#6d7a8d;flex:0 0 auto}
+.sdd-admin-nav button span{flex:1}
+.sdd-admin-nav button:hover{background:#f1f7f9}
+.sdd-admin-nav button.on{background:#007c99;color:#fff;font-weight:600}
+.sdd-admin-nav button.on svg{color:#fff}
+.sdd-admin-nav b{min-width:22px;height:20px;padding:0 6px;display:inline-grid;place-items:center;border-radius:10px;background:#fdf0dc;color:#8a5a12;font-size:11px}
+.sdd-admin-nav b.critica{background:#fbe3e3;color:#a32121}
+.sdd-admin-nav button.on b{background:rgba(255,255,255,.25);color:#fff}
+.sdd-admin-cuerpo{min-width:0;display:flex;flex-direction:column;gap:16px}
+.sdd-admin-resumen{display:flex;flex-direction:column;gap:16px}
+.sdd-admin-alertas{display:flex;flex-direction:column;gap:8px}
+.sdd-admin-alerta{min-height:52px;padding:8px 10px 8px 14px;display:flex;align-items:center;gap:10px;border:1px solid #f0d29b;border-radius:10px;background:#fdf6e9;color:#6b4a14;font-size:13px}
+.sdd-admin-alerta>svg{color:#c27c12;flex:0 0 auto}
+.sdd-admin-alerta>span{flex:1}
+.sdd-admin-alerta.critica{border-color:#efb4b4;background:#fdeeee;color:#7c1d1d}
+.sdd-admin-alerta.critica>svg{color:#c53030}
+.sdd-admin-estancados{padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.sdd-admin-estancados h3{font-size:14px;color:#15333a}
+.sdd-admin-estancados>div{padding:8px 0;display:flex;align-items:center;gap:12px;border-top:1px solid #ebeff3}
+.sdd-admin-estancados>div>span{flex:1;display:flex;flex-direction:column;gap:4px}
+.sdd-admin-estancados strong{font-size:13px;color:#2d3e56}
+.sdd-admin-estancados small{display:flex;align-items:center;gap:8px;color:#68778c;font-size:12px}
+.sdd-admin-tarjetas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.sdd-admin-tarjeta{padding:16px;display:flex;flex-direction:column;gap:6px}
+.sdd-admin-tarjeta h3{display:flex;align-items:center;gap:8px;color:#5d6f82;font-size:13px;font-weight:600}
+.sdd-admin-tarjeta h3 svg{color:#007c99}
+.sdd-admin-cifra{color:#15333a;font-size:26px;line-height:1.2;font-weight:700}
+.sdd-admin-nombre{font-size:16px}
+.sdd-admin-tarjeta>p{color:#68778c;font-size:13px}
+.sdd-admin-estado{display:flex;align-items:center;gap:6px;font-weight:600}
+.sdd-admin-tarjeta>p.sdd-admin-estado.ok{color:#23845f}
+.sdd-admin-tarjeta>p.sdd-admin-estado.aviso{color:#b06a0c}
+.sdd-admin-tarjeta>p.sdd-admin-estado.critica{color:#c53030}
+.sdd-admin-tarjeta>.button{margin-top:auto;align-self:flex-start}
+.sdd-admin-tarjeta>p+.button{margin-top:8px}
+.sdd-admin-carpetas{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:16px;align-items:start}
+.sdd-admin-arbol{padding:12px}
+.sdd-admin-arbol-head{margin-bottom:8px;padding:0 4px;display:flex;align-items:center;justify-content:space-between}
+.sdd-admin-arbol-head strong{color:#15333a;font-size:14px}
+.sdd-admin-arbol ul{margin:0;padding:0;list-style:none}
+.sdd-admin-arbol ul ul{margin-left:16px;padding-left:8px;border-left:1px solid #e4e8ee}
+.sdd-admin-arbol li>button{width:100%;min-height:36px;padding:6px 8px;display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;border-radius:8px;color:#2c3a4e;font-size:13px;text-align:left}
+.sdd-admin-arbol li>button svg{color:#d49b36}
+.sdd-admin-arbol li>button:hover{background:#f1f7f9}
+.sdd-admin-arbol li>button.on{background:#e6f6fa;box-shadow:inset 3px 0 #007c99;font-weight:600}
+.sdd-admin-arbol li>button span{flex:1}
+.sdd-admin-arbol li>button small{width:100%;padding-left:24px;color:#7d8999;font-size:11px;font-weight:400}
+.sdd-admin-arbol em{padding:2px 7px;border-radius:9px;font-size:10px;font-style:normal;font-weight:700}
+.sdd-admin-arbol em.compartida{background:#e6f6fa;color:#00667e}
+.sdd-admin-arbol em.sin-acceso{background:#fdf0dc;color:#8a5a12}
+.sdd-admin-detalle{padding:16px 18px}
+.sdd-admin-detalle-head span{display:flex;flex-direction:column;gap:2px}
+.sdd-admin-detalle-head small{color:#7d8999;font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase}
+.sdd-admin-detalle-head strong{color:#15333a;font-size:17px}
+.sdd-admin-subtabs{margin:14px 0 16px}
+.sdd-admin-subtabs button{font-size:13px}
+.sdd-admin-acceso{gap:14px}
+.sdd-admin-regla-texto{padding:10px 12px;display:flex;gap:9px;border-radius:8px;background:#f4f8fa;color:#4d5f73;font-size:13px;line-height:1.45}
+.sdd-admin-regla-texto svg{color:#007c99;flex:0 0 auto;margin-top:2px}
+.sdd-admin-compartida{align-items:flex-start;padding:12px;border:1px solid #dbe7ec;border-radius:10px}
+.sdd-admin-compartida span{display:flex;flex-direction:column;gap:3px}
+.sdd-admin-compartida small{font-size:12px}
+.sdd-admin-areas{display:flex;flex-direction:column;gap:9px}
+.sdd-admin-areas h4{color:#15333a;font-size:14px}
+.sdd-admin-acciones{display:flex;justify-content:flex-end}
+.sdd-admin-registro{display:flex;flex-direction:column;gap:12px}
+@media (max-width:1280px){.sdd-admin-tarjetas{grid-template-columns:repeat(2,minmax(0,1fr))}.sdd-admin-carpetas{grid-template-columns:1fr}}

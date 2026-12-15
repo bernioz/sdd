@@ -9,6 +9,7 @@ from apps.documentos.estados import transicionar
 from apps.documentos.models import Documento, VersionDocumento
 from apps.flujos import services as flujos
 from apps.flujos.models import Categoria, TipoFirma
+from apps.usuarios.models import Area, Usuario
 
 from .archivos import pdf
 
@@ -56,8 +57,25 @@ def carpeta(ctx_admin):
 
 @pytest.fixture
 def dar_permiso(ctx_admin):
+    """
+    dar_permiso(usuario, carpeta, nivel). Con el acceso por áreas (S-153) da
+    acceso a la carpeta al ÁREA del usuario (si no tiene, se le crea una
+    propia). nivel None o "SIN_ACCESO" se lo quita. LECTURA y EDICION dan lo
+    mismo: el área ve y sube; editar documentos ajenos ya no depende del nivel.
+    """
+
     def _dar(usuario, carpeta, nivel):
-        carpetas.asignar_permisos(ctx_admin, carpeta, [{"usuario": usuario, "nivel": nivel}])
+        if usuario.area_id is None:
+            area = Area.objects.create(nombre=f"Área de {usuario.email}")
+            Usuario.objects.filter(pk=usuario.pk).update(area=area)
+            usuario.area = area
+        carpeta.refresh_from_db()
+        actuales = list(carpeta.areas.all())
+        if nivel in (None, "SIN_ACCESO"):
+            nuevas = [a for a in actuales if a.pk != usuario.area_id]
+        else:
+            nuevas = [*actuales, usuario.area]
+        carpetas.configurar_acceso(ctx_admin, carpeta, areas=nuevas, compartida=carpeta.compartida)
 
     return _dar
 

@@ -207,6 +207,15 @@ def subir_nueva_version(ctx, documento, *, archivo, nota_cambios="", firmante=No
     exigir_acceso(ctx.actor, documento, NivelAcceso.EDICION)
     if documento.en_papelera:
         raise ErrorNegocio("Restaura el documento antes de subir una nueva versión.", codigo="documento_en_papelera")
+    # S-153: una vez firmado, el archivo no se modifica; solo un administrador puede hacerlo,
+    # para corregir errores, y queda marcado en la auditoría.
+    correccion_admin = documento.versiones.filter(firmada=True).exists()
+    if correccion_admin and not ctx.actor.es_admin:
+        raise ErrorNegocio(
+            "Un documento firmado no se puede modificar. Si hay un error, pide a un administrador que lo corrija.",
+            codigo="documento_firmado",
+            status_code=409,
+        )
     if documento.estado not in ESTADOS_ADMITEN_NUEVA_VERSION:
         raise ErrorNegocio(
             f"No se puede subir una nueva versión mientras el documento está «{Estado(documento.estado).label}».",
@@ -233,6 +242,7 @@ def subir_nueva_version(ctx, documento, *, archivo, nota_cambios="", firmante=No
             acciones.VERSION_CREADA,
             doc,
             {"version_anterior": anterior.numero if anterior else None, "nota_cambios": version.nota_cambios,
+             **({"correccion_de_firmado_por_admin": True} if correccion_admin else {}),
              **_datos_version(version)},
         )
         doc = transicionar(ctx, doc, Estado.BORRADOR, motivo=f"Nueva versión {numero}.", por_nueva_version=True)

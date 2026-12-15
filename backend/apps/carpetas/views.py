@@ -1,8 +1,6 @@
-from django.contrib.auth import get_user_model
-from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from rest_framework import generics, mixins, status, viewsets
+from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
@@ -10,19 +8,16 @@ from apps.core.contexto import Contexto
 from apps.core.permisos import EsAdministrador
 
 from . import services
-from .acceso import ResolutorAcceso
-from .models import Carpeta, PermisoCarpeta
+from .acceso import ResolutorAcceso, acceso_de_carpeta
+from .models import Carpeta
 from .serializers import (
-    AsignarPermisosSerializer,
+    AccesoCarpetaEntradaSerializer,
+    AccesoCarpetaSerializer,
     CarpetaActualizarSerializer,
     CarpetaCrearSerializer,
     CarpetaDetalleSerializer,
     CarpetaSerializer,
-    FilaMatrizSerializer,
-    PermisoCarpetaSerializer,
 )
-
-Usuario = get_user_model()
 
 
 class CarpetaViewSet(
@@ -110,50 +105,26 @@ class CarpetaViewSet(
     @extend_schema(responses=CarpetaSerializer(many=True), summary="Árbol completo visible (sin paginar)")
     @action(detail=False, methods=["get"], pagination_class=None)
     def arbol(self, request):
-        qs = self.get_queryset().order_by("profundidad", "nombre")
+        qs = self.get_queryset().order_by("profundidad", "nombre").prefetch_related("areas")
         return Response(CarpetaSerializer(qs, many=True, context=self.get_serializer_context()).data)
 
     @extend_schema(
-        responses=FilaMatrizSerializer(many=True),
-        parameters=[OpenApiParameter("incluir_inactivos", OpenApiTypes.BOOL)],
-        summary="Matriz de permisos de la carpeta (solo administradores)",
+        methods=["get"], responses=AccesoCarpetaSerializer,
+        summary="Áreas con acceso a la carpeta (solo administradores)",
     )
-    @action(detail=True, methods=["get"], permission_classes=[EsAdministrador], pagination_class=None)
-    def matriz(self, request, pk=None):
-        carpeta = self.get_object()
-        incluir = request.query_params.get("incluir_inactivos") in ("true", "1")
-        filas = services.matriz_permisos(carpeta, incluir_inactivos=incluir)
-        return Response(FilaMatrizSerializer(filas, many=True).data)
-
     @extend_schema(
-        request=AsignarPermisosSerializer,
-        responses=FilaMatrizSerializer(many=True),
-        summary="Cambiar permisos de la carpeta (solo administradores)",
+        methods=["put"], request=AccesoCarpetaEntradaSerializer, responses=AccesoCarpetaSerializer,
+        summary="Cambiar las áreas con acceso y si es compartida (solo administradores)",
     )
-    @action(detail=True, methods=["put"], permission_classes=[EsAdministrador], pagination_class=None)
-    def permisos(self, request, pk=None):
+    @action(detail=True, methods=["get", "put"], permission_classes=[EsAdministrador], pagination_class=None)
+    def acceso(self, request, pk=None):
         carpeta = self.get_object()
-        entrada = AsignarPermisosSerializer(data=request.data)
-        entrada.is_valid(raise_exception=True)
-        services.asignar_permisos(
-            Contexto.desde_request(request), carpeta, entrada.validated_data["cambios"], entrada.validated_data["motivo"]
-        )
-        return Response(FilaMatrizSerializer(services.matriz_permisos(carpeta), many=True).data)
-
-
-class PermisosDeUsuarioView(generics.ListAPIView):
-    """Permisos explícitos por carpeta de un usuario (solo administradores)."""
-
-    permission_classes = [EsAdministrador]
-    serializer_class = PermisoCarpetaSerializer
-    filterset_fields = ["nivel"]
-
-    def get_queryset(self):
-        if getattr(self, "swagger_fake_view", False):
-            return PermisoCarpeta.objects.none()
-        usuario = get_object_or_404(Usuario, pk=self.kwargs["pk"])
-        return PermisoCarpeta.objects.filter(usuario=usuario).select_related("carpeta", "asignado_por").order_by(
-            "carpeta__ruta"
-        )
-
-
+        if request.method == "PUT":
+            entrada = AccesoCarpetaEntradaSerializer(data=request.data)
+            entrada.is_valid(raise_exception=True)
+            datos = entrada.validated_data
+            carpeta = services.configurar_acceso(
+                Contexto.desde_request(request), carpeta,
+                areas=datos["areas"], compartida=datos["compartida"], motivo=datos["motivo"],
+            )
+        return Response(AccesoCarpetaSerializer(acceso_de_carpeta(carpeta)).data)

@@ -46,11 +46,11 @@ function TabInfo({ doc, onEditar }: { doc: DocumentoDetalle; onEditar: () => voi
   const f = doc.version_actual.flujo
   const venceProx = doc.fecha_vencimiento && doc.fecha_vencimiento <= new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
   return <div className="tab-body">
-    <div className="info-section"><div className="section-label"><h3>Detalles</h3><button disabled={!doc.puede_editar} onClick={onEditar} title={!doc.puede_editar ? 'Necesitas permiso de Edición' : 'Editar información'}>Editar</button></div>
+    <div className="info-section"><div className="section-label"><h3>Detalles</h3><button disabled={!doc.puede_editar} onClick={onEditar} title={!doc.puede_editar ? 'Solo quien subió el documento puede editarlo' : 'Editar información'}>Editar</button></div>
       <Info label="Título" value={doc.titulo}/><Info label="Categoría" value={doc.categoria.nombre}/><Info label="Carpeta" value={doc.migas.map(m => m.nombre).join(' / ') || doc.carpeta.nombre}/>
       <Info label="Propietario" value={<><Avatar nombre={doc.propietario.nombre_completo} id={doc.propietario.id}/>{doc.propietario.nombre_completo}</>}/>
       <Info label="Creado" value={fechaHora(doc.fecha_creacion)}/><Info label="Última modificación" value={fechaHora(doc.fecha_actualizacion)}/>
-      <Info label="Vencimiento" value={fecha(doc.fecha_vencimiento)} warning={!!venceProx}/><Info label="Tu acceso" value={doc.mi_nivel_acceso === 'EDICION' ? 'Edición' : 'Solo lectura'}/></div>
+      <Info label="Vencimiento" value={fecha(doc.fecha_vencimiento)} warning={!!venceProx}/><Info label="Tu acceso" value={doc.puede_editar ? 'Puedes modificarlo' : 'Solo lectura'}/></div>
     <div className="info-section"><h3>Flujo</h3>
       <Info label="Aprobación" value={f.requiere_aprobacion ? `Sí · ${f.aprobador?.nombre_completo ?? 'sin aprobador'}` : 'No requiere'}/>
       <Info label="Firma" value={TIPOS_FIRMA[f.tipo_firma]}/>{f.firmante && <Info label="Firmante asignado" value={f.firmante.nombre_completo}/>}
@@ -66,8 +66,11 @@ function TabVersiones({ doc, onNueva }: { doc: DocumentoDetalle; onNueva: () => 
   const verificar = async (n: number) => {
     try { const r = await api<Integridad>(`/documentos/${doc.id}/versiones/${n}/integridad/`); setIntegridad(s => ({ ...s, [n]: r })) } catch (e) { setIntegridad(s => ({ ...s, [n]: mensajeDe(e) })) }
   }
+  const { usuario } = useApp()
   const lista = [...(versiones.datos ?? [])].sort((a, b) => b.numero - a.numero)
-  return <div className="tab-body versions"><div className="section-label"><h3>Historial de versiones</h3>{doc.puede_editar && !doc.firmado && <Button variant="secondary" icon="upload" onClick={onNueva}>Nueva versión</Button>}</div>
+  // S-153: un documento firmado ya no se modifica; solo el administrador puede corregirlo.
+  const firmado = doc.firmado || doc.tiene_versiones_firmadas
+  return <div className="tab-body versions"><div className="section-label"><h3>Historial de versiones</h3>{doc.puede_editar && (!firmado || esAdmin(usuario)) && <Button variant="secondary" icon="upload" onClick={onNueva}>{firmado ? 'Corregir con nueva versión' : 'Nueva versión'}</Button>}</div>
     {versiones.cargando ? <Cargando/> : versiones.error ? <Alerta>{versiones.error}</Alerta> : lista.map(v => { const r = integridad[v.numero]; return <div className="version" key={v.id}><div className="version-dot"/><div>
       <div><strong>v{v.numero}</strong>{v.es_actual && <span>Versión actual</span>}{v.firmada && <span className="locked-version"><Icon name="lock" size={9}/> Firmada</span>}
         <a title={v.firmada ? 'Descargar PDF firmado' : 'Descargar versión'} href={urlApi(`/documentos/${doc.id}/versiones/${v.numero}/descargar/`)}><Icon name="download" size={16}/></a>
@@ -99,7 +102,7 @@ function detalleActividad(a: Actividad) {
 function TabAprobaciones({ doc, onSolicitar }: { doc: DocumentoDetalle; onSolicitar: () => void }) {
   const ap = useCarga(() => api<Aprobacion[]>(`/documentos/${doc.id}/aprobaciones/`), [doc.id, doc.estado])
   return <div className="tab-body">
-    <div className="section-label"><h3>Decisiones de aprobación</h3>{doc.puede_editar && !doc.solicitud_flujo_pendiente && !doc.firmado && <Button variant="secondary" icon="refresh" onClick={onSolicitar}>Solicitar cambio de flujo</Button>}</div>
+    <div className="section-label"><h3>Decisiones de aprobación</h3>{doc.puede_editar && !doc.solicitud_flujo_pendiente && !doc.firmado && !doc.tiene_versiones_firmadas && <Button variant="secondary" icon="refresh" onClick={onSolicitar}>Solicitar cambio de flujo</Button>}</div>
     {doc.solicitud_flujo_pendiente && <Alerta tipo="info">Hay una solicitud de cambio de flujo pendiente para este documento.</Alerta>}
     <p className="sdd-ayuda">Flujo actual: {doc.resumen_flujo} Si necesitas otro tipo de firma, solicita un cambio de flujo.</p>
     {ap.cargando ? <Cargando/> : ap.error ? <Alerta>{ap.error}</Alerta> : ap.datos?.length === 0 ? <p className="sdd-vacio">Sin decisiones registradas.</p> :
@@ -191,9 +194,10 @@ function ModalNuevaVersion({ doc, onClose, onListo }: { doc: DocumentoDetalle; o
     let d: DocumentoDetalle | null = null
     if (await ejecutar(async () => { d = await api<DocumentoDetalle>(`/documentos/${doc.id}/versiones/`, { form }) })) onListo(d!)
   }
-  return <Modal titulo={doc.firmado ? 'Crear nueva versión' : 'Subir nueva versión'} subtitulo="La versión anterior se conserva. El flujo de aprobación y firma se reinicia." onClose={onClose} footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button type="submit" form="form-version" icon="upload" disabled={ocupado || !archivo}>{ocupado ? 'Subiendo...' : 'Subir versión'}</Button></>}>
+  return <Modal titulo={doc.firmado || doc.tiene_versiones_firmadas ? 'Corregir documento firmado' : 'Subir nueva versión'} subtitulo="La versión anterior se conserva. El flujo de aprobación y firma se reinicia." onClose={onClose} footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button type="submit" form="form-version" icon="upload" disabled={ocupado || !archivo}>{ocupado ? 'Subiendo...' : 'Subir versión'}</Button></>}>
     <form id="form-version" onSubmit={guardar} className="sdd-form">
       <Alerta>{error}</Alerta>
+      {(doc.firmado || doc.tiene_versiones_firmadas) && <Alerta tipo="aviso">Este documento ya está firmado. Como administrador puedes subir una versión corregida: la firmada se conserva intacta, el flujo de revisión y firma vuelve a empezar y la corrección queda registrada en el registro de actividad. Úsalo solo para arreglar errores.</Alerta>}
       <label className="sdd-campo"><span>Archivo</span><input type="file" accept=".pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg" onChange={e => setArchivo(e.target.files?.[0] ?? null)} required/></label>
       <label className="sdd-campo"><span>Nota de cambios (opcional)</span><textarea value={nota} onChange={e => setNota(e.target.value)} maxLength={500}/></label>
       {fes && <label className="sdd-campo"><span>Enviar a firmar a</span><SelectorFirmante valor={firmante} onChange={setFirmante} excluir={usuario.id}/></label>}

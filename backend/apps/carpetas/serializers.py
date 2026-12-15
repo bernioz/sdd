@@ -1,9 +1,10 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
-from apps.usuarios.serializers import UsuarioResumenSerializer
+from apps.usuarios.models import Area
+from apps.usuarios.serializers import AreaResumenSerializer
 
-from .models import Carpeta, NivelAcceso, PermisoCarpeta
+from .models import Carpeta
 
 Usuario = get_user_model()
 
@@ -22,7 +23,7 @@ class CarpetaSerializer(serializers.ModelSerializer):
     class Meta:
         model = Carpeta
         fields = [
-            "id", "nombre", "padre", "padre_visible", "profundidad", "nivel_acceso",
+            "id", "nombre", "padre", "padre_visible", "profundidad", "nivel_acceso", "compartida",
             "creada_por", "fecha_creacion", "fecha_actualizacion",
         ]
         read_only_fields = fields
@@ -38,6 +39,9 @@ class CarpetaSerializer(serializers.ModelSerializer):
         # Quien no ve la carpeta padre no debe conocer su id.
         if datos["padre"] is not None and datos["padre"] != datos["padre_visible"]:
             datos["padre"] = None
+        # El administrador ve además qué áreas tienen acceso propio (S-153), para el árbol de Administración.
+        if getattr(self.context.get("resolutor"), "es_admin", False):
+            datos["areas"] = [{"id": a.pk, "nombre": a.nombre} for a in obj.areas.all()]
         return datos
 
 
@@ -65,32 +69,21 @@ class CarpetaActualizarSerializer(serializers.Serializer):
     )
 
 
-class CambioPermisoSerializer(serializers.Serializer):
-    usuario = serializers.PrimaryKeyRelatedField(queryset=Usuario.objects.all())
-    nivel = serializers.ChoiceField(
-        choices=NivelAcceso.choices, allow_null=True,
-        help_text="null elimina el permiso explícito (la carpeta vuelve a heredar).",
-    )
+class AreaHeredadaSerializer(serializers.Serializer):
+    area = AreaResumenSerializer()
+    desde = MigaSerializer()
 
 
-class AsignarPermisosSerializer(serializers.Serializer):
-    cambios = CambioPermisoSerializer(many=True, allow_empty=False)
+class AccesoCarpetaSerializer(serializers.Serializer):
+    """Acceso por áreas de una carpeta (S-153)."""
+
+    compartida = serializers.BooleanField()
+    compartida_heredada_de = MigaSerializer(allow_null=True)
+    areas = AreaResumenSerializer(many=True)
+    areas_heredadas = AreaHeredadaSerializer(many=True)
+
+
+class AccesoCarpetaEntradaSerializer(serializers.Serializer):
+    areas = serializers.PrimaryKeyRelatedField(queryset=Area.objects.all(), many=True)
+    compartida = serializers.BooleanField()
     motivo = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
-
-
-class FilaMatrizSerializer(serializers.Serializer):
-    usuario = UsuarioResumenSerializer()
-    nivel_explicito = serializers.ChoiceField(choices=NivelAcceso.choices, allow_null=True)
-    nivel_efectivo = serializers.ChoiceField(choices=NivelAcceso.choices)
-    por_rol_administrador = serializers.BooleanField()
-    heredado_de = MigaSerializer(allow_null=True)
-
-
-class PermisoCarpetaSerializer(serializers.ModelSerializer):
-    carpeta_nombre = serializers.CharField(source="carpeta.nombre", read_only=True)
-    asignado_por = UsuarioResumenSerializer(read_only=True)
-
-    class Meta:
-        model = PermisoCarpeta
-        fields = ["id", "carpeta", "carpeta_nombre", "nivel", "asignado_por", "fecha_asignacion"]
-        read_only_fields = fields

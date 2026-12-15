@@ -10,7 +10,8 @@ const POR_PAGINA = 25
 const GRUPOS = [['', 'Todas las acciones'], ['auth.', 'Sesiones'], ['usuario.', 'Usuarios'], ['carpeta.', 'Carpetas y permisos'], ['flujo.', 'Reglas y aprobaciones'], ['documento.', 'Documentos'], ['firma.', 'Firmas'], ['redaccion.', 'Borradores'], ['auditoria.', 'Auditoría']]
 const icono = (a: string) => a.startsWith('auth') ? 'lock' : a.startsWith('usuario') ? 'users' : a.startsWith('carpeta') ? 'folder' : a.startsWith('flujo') ? 'check' : a.startsWith('firma') || a === 'documento.firmado' ? 'shield' : a.includes('descargado') ? 'download' : 'file'
 
-export function Auditoria() {
+/** `incrustada`: dentro de Administración (S-154), sin el título de página propio. */
+export function Auditoria({ incrustada = false }: { incrustada?: boolean }) {
   const [entrada, setEntrada] = useState('')
   const [buscar, setBuscar] = useState('')
   const [grupo, setGrupo] = useState('')
@@ -32,8 +33,9 @@ export function Auditoria() {
     eventos.recargar()
   }
 
-  return <div className="page activity-page">
-    <PageTitle title="Registro de actividad" description="Trazabilidad completa de las acciones. El registro es de solo inserción y está encadenado por hash." action={<Button variant="secondary" icon="shield" onClick={verificar} disabled={verificando}>{verificando ? 'Verificando...' : 'Verificar integridad'}</Button>}/>
+  const botonVerificar = <Button variant="secondary" icon="shield" onClick={verificar} disabled={verificando}>{verificando ? 'Verificando...' : 'Verificar integridad'}</Button>
+  return <div className={incrustada ? 'activity-page sdd-admin-registro' : 'page activity-page'}>
+    {incrustada ? <div className="sdd-admin-acciones">{botonVerificar}</div> : <PageTitle title="Registro de actividad" description="Trazabilidad completa de las acciones. El registro es de solo inserción y está encadenado por hash." action={botonVerificar}/>}
     {verificacion && (typeof verificacion === 'string' ? <Alerta onClose={() => setVerificacion(null)}>{verificacion}</Alerta> :
       <Alerta tipo={verificacion.integra ? 'ok' : 'error'} onClose={() => setVerificacion(null)}>{verificacion.integra ? `Cadena íntegra: ${verificacion.eventos_verificados} eventos verificados.` : `Se detectaron alteraciones: evento #${verificacion.primer_error?.secuencia} (${verificacion.primer_error?.problema}).`}</Alerta>)}
     <section className="panel audit-panel">

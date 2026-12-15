@@ -1,6 +1,5 @@
-"""Servicios de carpetas y de la matriz de permisos por carpeta."""
+"""Servicios de carpetas y de su acceso por áreas (S-153)."""
 
-from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import F, Value
 from django.db.models.functions import Concat, Substr
@@ -9,10 +8,8 @@ from apps.auditoria import acciones
 from apps.auditoria.services import registrar_evento
 from apps.core.errores import Conflicto, ErrorNegocio, SinPermiso
 
-from .acceso import ResolutorAcceso
-from .models import Carpeta, NivelAcceso, PermisoCarpeta
+from .models import Carpeta
 
-Usuario = get_user_model()
 SIN_CAMBIO = object()
 
 
@@ -54,15 +51,9 @@ def _foto(carpeta):
 
 @transaction.atomic
 def crear_carpeta(ctx, *, nombre, padre=None):
-    """
-    En la raíz solo crean los administradores; dentro de una carpeta, quien
-    tenga Edición en ella.
-    """
+    """La estructura de carpetas la mantienen solo los administradores (supuesto S-153)."""
     nombre = _limpiar_nombre(nombre)
-    if padre is None:
-        _exigir_admin(ctx, "Solo un administrador puede crear carpetas en la raíz.")
-    else:
-        ResolutorAcceso(ctx.actor).exigir(padre, NivelAcceso.EDICION)
+    _exigir_admin(ctx, "Solo un administrador puede crear carpetas.")
     _validar_nombre_libre(nombre, padre)
 
     carpeta = Carpeta(
@@ -82,9 +73,8 @@ def crear_carpeta(ctx, *, nombre, padre=None):
 @transaction.atomic
 def actualizar_carpeta(ctx, carpeta, *, nombre=SIN_CAMBIO, padre=SIN_CAMBIO):
     """Renombra y/o mueve una carpeta (con todo su subárbol)."""
+    _exigir_admin(ctx, "Solo un administrador puede renombrar o mover carpetas.")
     carpeta = Carpeta.objects.select_for_update().get(pk=carpeta.pk)
-    resolutor = ResolutorAcceso(ctx.actor)
-    resolutor.exigir(carpeta, NivelAcceso.EDICION)
     antes = _foto(carpeta)
 
     nuevo_nombre = carpeta.nombre if nombre is SIN_CAMBIO else _limpiar_nombre(nombre)
@@ -92,10 +82,7 @@ def actualizar_carpeta(ctx, carpeta, *, nombre=SIN_CAMBIO, padre=SIN_CAMBIO):
     mueve = nuevo_padre != carpeta.padre
 
     if mueve:
-        if nuevo_padre is None:
-            _exigir_admin(ctx, "Solo un administrador puede mover carpetas a la raíz.")
-        else:
-            resolutor.exigir(nuevo_padre, NivelAcceso.EDICION)
+        if nuevo_padre is not None:
             if nuevo_padre.ruta.startswith(carpeta.ruta):
                 raise ErrorNegocio(
                     "No se puede mover una carpeta dentro de sí misma o de una de sus subcarpetas.",
@@ -136,97 +123,50 @@ def eliminar_carpeta(ctx, carpeta):
         raise Conflicto("La carpeta no está vacía: tiene subcarpetas.", codigo="carpeta_no_vacia")
     if carpeta.documentos.exists():  # incluye los que están en la papelera
         raise Conflicto("La carpeta no está vacía: contiene documentos.", codigo="carpeta_no_vacia")
-    permisos = list(carpeta.permisos.values("usuario_id", "nivel"))
-    registrar_evento(ctx, acciones.CARPETA_ELIMINADA, carpeta, {"antes": _foto(carpeta), "permisos": permisos})
+    areas = list(carpeta.areas.values_list("id", flat=True))
+    registrar_evento(
+        ctx, acciones.CARPETA_ELIMINADA, carpeta,
+        {"antes": _foto(carpeta), "areas": areas, "compartida": carpeta.compartida},
+    )
     carpeta.delete()
 
 
 # --------------------------------------------------------------------------- #
-# Matriz de permisos
+# Acceso por áreas (S-153)
 # --------------------------------------------------------------------------- #
 @transaction.atomic
-def asignar_permisos(ctx, carpeta, cambios, motivo=""):
+def configurar_acceso(ctx, carpeta, *, areas, compartida, motivo=""):
     """
-    Aplica cambios a la matriz de permisos de una carpeta.
-
-    cambios: lista de {"usuario": Usuario, "nivel": NivelAcceso | None}.
-             nivel=None elimina el permiso explícito (vuelve a heredar).
-    Cada cambio efectivo queda en la auditoría con valor anterior y nuevo.
+    Define qué áreas tienen acceso a la carpeta y si es compartida. Las
+    subcarpetas lo heredan. El cambio queda en la auditoría con antes y después.
     """
-    _exigir_admin(ctx, "Solo un administrador puede cambiar los permisos de una carpeta.")
-    vistos = set()
-    for cambio in cambios:
-        usuario = cambio["usuario"]
-        if usuario.pk in vistos:
-            raise ErrorNegocio("Un usuario aparece más de una vez en los cambios.", codigo="usuario_repetido")
-        vistos.add(usuario.pk)
-        if usuario.es_admin:
-            raise ErrorNegocio(
-                f"{usuario.email} es administrador y ya tiene acceso a todas las carpetas.",
-                codigo="usuario_es_admin",
-            )
+    from apps.usuarios.models import Area
 
-    aplicados = []
-    for cambio in cambios:
-        usuario, nivel = cambio["usuario"], cambio["nivel"]
-        actual = PermisoCarpeta.objects.select_for_update().filter(carpeta=carpeta, usuario=usuario).first()
-        antes = actual.nivel if actual else None
-        if antes == nivel:
-            continue
-        if nivel is None:
-            actual.delete()
-        elif actual:
-            actual.nivel = nivel
-            actual.asignado_por = ctx.actor
-            actual.save()
-        else:
-            PermisoCarpeta.objects.create(carpeta=carpeta, usuario=usuario, nivel=nivel, asignado_por=ctx.actor)
-        registrar_evento(
-            ctx,
-            acciones.PERMISO_CARPETA_CAMBIADO,
-            carpeta,
-            {"usuario_id": usuario.pk, "usuario_email": usuario.email, "antes": antes, "despues": nivel, "motivo": motivo},
+    _exigir_admin(ctx, "Solo un administrador puede cambiar el acceso de una carpeta.")
+    carpeta = Carpeta.objects.select_for_update().get(pk=carpeta.pk)
+    ids = sorted({a.pk for a in areas})
+    inactivas = [a.nombre for a in Area.objects.filter(pk__in=ids, activa=False)]
+    if inactivas:
+        raise ErrorNegocio(
+            f"Estas áreas están desactivadas: {', '.join(inactivas)}.", codigo="area_inactiva"
         )
-        aplicados.append({"usuario_id": usuario.pk, "antes": antes, "despues": nivel})
-    return aplicados
-
-
-def matriz_permisos(carpeta, incluir_inactivos=False):
-    """
-    Para cada usuario: nivel explícito en esta carpeta, nivel efectivo y de
-    qué carpeta se hereda. Los administradores aparecen con Edición por rol.
-    """
-    ids = carpeta.ids_ruta
-    explicitos = {}  # usuario_id -> {carpeta_id: nivel}
-    for usuario_id, carpeta_id, nivel in PermisoCarpeta.objects.filter(carpeta_id__in=ids).values_list(
-        "usuario_id", "carpeta_id", "nivel"
-    ):
-        explicitos.setdefault(usuario_id, {})[carpeta_id] = nivel
-    nombres = dict(Carpeta.objects.filter(id__in=ids).values_list("id", "nombre"))
-
-    usuarios = Usuario.objects.all().order_by("nombre", "apellidos")
-    if not incluir_inactivos:
-        usuarios = usuarios.filter(is_active=True)
-
-    filas = []
-    for usuario in usuarios:
-        propios = explicitos.get(usuario.pk, {})
-        if usuario.es_admin:
-            efectivo, origen, por_rol = NivelAcceso.EDICION, None, True
-        else:
-            por_rol = False
-            efectivo, origen = NivelAcceso.SIN_ACCESO, None
-            for cid in reversed(ids):
-                if cid in propios:
-                    efectivo, origen = propios[cid], cid
-                    break
-        filas.append({
-            "usuario": usuario,
-            "nivel_explicito": propios.get(carpeta.pk),
-            "nivel_efectivo": efectivo,
-            "por_rol_administrador": por_rol,
-            "heredado_de": (
-                {"id": origen, "nombre": nombres.get(origen)} if origen and origen != carpeta.pk else None
-            ),
-        })
-    return filas
+    antes = {"areas": sorted(carpeta.areas.values_list("id", flat=True)), "compartida": carpeta.compartida}
+    despues = {"areas": ids, "compartida": bool(compartida)}
+    if antes == despues:
+        return carpeta
+    carpeta.areas.set(ids)
+    if carpeta.compartida != despues["compartida"]:
+        carpeta.compartida = despues["compartida"]
+        carpeta.save(update_fields=["compartida", "fecha_actualizacion"])
+    nombres = dict(Area.objects.filter(pk__in=set(antes["areas"]) | set(ids)).values_list("id", "nombre"))
+    registrar_evento(
+        ctx,
+        acciones.ACCESO_CARPETA_CAMBIADO,
+        carpeta,
+        {
+            "antes": {**antes, "areas_nombres": [nombres.get(i) for i in antes["areas"]]},
+            "despues": {**despues, "areas_nombres": [nombres.get(i) for i in ids]},
+            "motivo": motivo,
+        },
+    )
+    return carpeta

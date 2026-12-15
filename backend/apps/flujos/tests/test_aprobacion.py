@@ -173,11 +173,8 @@ def test_separacion_de_funciones_desactivable(doc_del_aprobador, aprobador, clie
 def test_separacion_alcanza_a_quien_subio_la_version(subir, aprobador, ctx_admin, carpeta, dar_permiso, ctx_de,
                                                      cliente, settings):
     settings.SEPARACION_FUNCIONES = True
-    d = subir("aprobacion")
-    _decidir(cliente(aprobador), d, "solicitar_cambios", "Ajustar")
     dar_permiso(aprobador, carpeta, NivelAcceso.EDICION)
-    d.refresh_from_db()
-    documentos.subir_nueva_version(ctx_de(aprobador), d, archivo=pdf())
+    d = subir("aprobacion", ctx=ctx_de(aprobador))  # S-153: solo el autor sube versiones
     r = _decidir(cliente(aprobador), d, "aprobar")
     assert r.data["codigo"] == "separacion_de_funciones"
 

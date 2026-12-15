@@ -262,7 +262,7 @@ def test_crear_documento_exige_los_datos_minimos(autor, cliente):
 def test_si_falla_la_subida_el_borrador_se_conserva(autor, cliente, completo, carpeta, dar_permiso):
     c = cliente(autor)
     bid = c.post(URL, completo, format="json").data["id"]
-    dar_permiso(autor, carpeta, NivelAcceso.LECTURA)  # le quitan la Edición antes de crear
+    dar_permiso(autor, carpeta, NivelAcceso.SIN_ACCESO)  # le quitan el acceso a su área antes de crear
     r = c.post(f"{URL}{bid}/crear-documento/", {}, format="json")
     assert r.status_code in (403, 404)
     assert Borrador.objects.filter(pk=bid).exists() and not Documento.objects.exists()

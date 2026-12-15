@@ -54,10 +54,10 @@ de doble factor que llega al correo. En desarrollo el código es aleatorio y se 
 
 | Usuario | Contraseña | Perfil | Puede |
 |---------|-----------|--------|-------|
-| `admin@sdd.cl` | `Admin2026` | Administrador (área Administración) | Ver todos los documentos, dar permisos, ver la auditoría, gestionar usuarios y áreas, subir y crear archivos. **No firma.** |
-| `fea@sdd.cl` | `Fea2026` | Firmante FEA (área Legal) | Ver y subir archivos según permisos, firmar con FES y FEA, ver la lista de usuarios y sus áreas. |
-| `fes@sdd.cl` | `Fes2026` | Firmante FES (área Finanzas) | Ver y subir archivos según permisos, firmar con FES. |
-| `usuario@sdd.cl` | `Usuario2026` | Usuario (área Operaciones) | Subir y crear archivos según permisos. |
+| `admin@sdd.cl` | `Admin2026` | Administrador (área Administración) | Ver todos los documentos, configurar carpetas y su acceso por áreas, ver la auditoría, gestionar usuarios y áreas, subir y crear archivos. **No firma.** |
+| `fea@sdd.cl` | `Fea2026` | Firmante FEA (área Legal) | Ver lo público de todas las áreas, subir en las carpetas de su área y en las compartidas, firmar con FES y FEA, ver la lista de usuarios y sus áreas. |
+| `fes@sdd.cl` | `Fes2026` | Firmante FES (área Finanzas) | Ver lo público de todas las áreas, subir en las carpetas de su área y en las compartidas, firmar con FES. |
+| `usuario@sdd.cl` | `Usuario2026` | Usuario (área Operaciones) | Ver y subir en las carpetas de su área; modificar solo lo que subió. |
 
 En desarrollo **todos** los correos (códigos de inicio de sesión, avisos y **códigos de firma FES**) llegan
 al buzón de pruebas **Mailpit**: bandeja web en http://localhost:8025 (SMTP en `localhost:1025`). No sale
@@ -80,7 +80,7 @@ apps/core/         errores uniformes en español, permisos, paginación, context
 apps/auditoria/    EventoAuditoria encadenado por hash + triggers de solo inserción
 apps/usuarios/     Usuario (4 perfiles), áreas, Firmante FEA único, autenticación con 2FA por correo
 apps/redaccion/    «Crear archivo»: borradores privados y PDF de oficios/memorándums
-apps/carpetas/     árbol de carpetas + matriz de permisos con herencia
+apps/carpetas/     árbol de carpetas + acceso por áreas con herencia (S-153)
 apps/flujos/       categorías con su regla de flujo y regla por defecto de carpeta
 apps/documentos/   documentos, versiones, máquina de estados (estados.py), validación de archivos
 apps/firmas/       (fase siguiente)
@@ -111,12 +111,11 @@ La lógica de negocio vive en `services.py` (y en `acceso.py` / `autenticacion.p
 | GET/POST/PATCH/DELETE | `/borradores/`, `/borradores/{id}/` | cada persona, solo los suyos |
 | POST/DELETE | `/borradores/{id}/anexos/`, `/borradores/{id}/anexos/{anexo}/` | dueño del borrador |
 | POST | `/borradores/{id}/crear-documento/` (genera el PDF y lo sube a la carpeta elegida) | dueño del borrador, con Edición en la carpeta |
-| GET | `/usuarios/{id}/permisos-carpetas/` | administrador |
 | GET/POST/DELETE | `/firmante-fea/` | administrador |
-| GET/POST/PATCH/DELETE | `/carpetas/`, `/carpetas/{id}/` | según el nivel de acceso |
+| GET / POST, PATCH, DELETE | `/carpetas/`, `/carpetas/{id}/` | con acceso / administrador (S-153) |
 | GET | `/carpetas/arbol/` | todos (solo lo visible) |
-| GET | `/carpetas/{id}/matriz/` | administrador |
-| PUT | `/carpetas/{id}/permisos/` | administrador |
+| GET, PUT | `/carpetas/{id}/acceso/` (áreas con acceso y «compartida», S-153) | administrador |
+| GET | `/administracion/resumen/` (portada con alertas, S-154) | administrador |
 | GET | `/auditoria/eventos/`, `/auditoria/eventos/verificar/` | administrador |
 | GET / POST, PATCH | `/categorias/`, `/categorias/{id}/` | todos (solo las activas) / administrador |
 | GET | `/categorias/{id}/resumen-flujo/?carpeta=` | con acceso a la carpeta (HU-08) |

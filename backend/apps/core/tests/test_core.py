@@ -32,4 +32,4 @@ def test_esquema_openapi(api, settings):
 
     esquema = SchemaGenerator().get_schema(request=None, public=True)
     assert "/api/v1/auth/login/" in esquema["paths"]
-    assert "/api/v1/carpetas/{id}/permisos/" in esquema["paths"]
+    assert "/api/v1/carpetas/{id}/acceso/" in esquema["paths"]

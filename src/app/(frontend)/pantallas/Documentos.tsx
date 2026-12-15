@@ -37,7 +37,7 @@ export function rutaCarpeta(carpetas: Carpeta[], id?: number | null): string {
 
 function Arbol({ nodos, activa, abiertas, onAbrir, onElegir }: { nodos: NodoCarpeta[]; activa?: number; abiertas: Set<number>; onAbrir: (id: number) => void; onElegir: (id: number) => void }) {
   return <>{nodos.map(n => <div key={n.id}>
-    <div className={`tree-item ${activa === n.id ? 'active' : ''}`} title={n.nivel_acceso === 'LECTURA' ? 'Solo lectura' : undefined}>
+    <div className={`tree-item ${activa === n.id ? 'active' : ''}`} title={n.nivel_acceso === 'LECTURA' ? 'Solo consulta: tu área no sube archivos aquí' : undefined}>
       <button className="sdd-tree-toggle" onClick={() => onAbrir(n.id)} disabled={!n.hijos.length} aria-label={abiertas.has(n.id) ? 'Contraer' : 'Expandir'}><Icon name="chevron" size={13} className={abiertas.has(n.id) ? 'rotated' : ''}/></button>
       <button className="sdd-tree-name" onClick={() => onElegir(n.id)}><Icon name="folder" size={17}/><span>{n.nombre}</span>{n.nivel_acceso === 'LECTURA' && <Icon name="eye" size={13}/>}</button>
     </div>
@@ -120,9 +120,9 @@ export function Documentos({ modo = 'explorar' }: { modo?: Modo }) {
   const arbol = useMemo(() => arbolDe(carpetas.datos ?? []), [carpetas.datos])
   const carpeta = carpetas.datos?.find(c => c.id === carpetaId)
   const migas = carpeta ? rutaCarpeta(carpetas.datos ?? [], carpeta.id).split(' / ') : []
-  const puedeEditarCarpeta = esAdmin(usuario) || carpeta?.nivel_acceso === 'EDICION'
+  const puedeEditarCarpeta = esAdmin(usuario)  // S-153: solo el administrador mantiene las carpetas
   // Crear carpetas: un admin siempre (también en la raíz); el resto, si tiene Edición en alguna.
-  const puedeCrearCarpeta = esAdmin(usuario) || (carpetas.datos ?? []).some(c => c.nivel_acceso === 'EDICION')
+  const puedeCrearCarpeta = esAdmin(usuario)
   const filas = lista.datos?.results ?? []
 
   const elegir = (id?: number) => { setCarpetaId(id); setPagina(1); setSeleccion([]); if (id) setAbiertas(a => new Set(a).add(id)) }

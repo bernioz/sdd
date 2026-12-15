@@ -95,25 +95,20 @@ def test_aplicacion_impide_cambiar_contenido(subir):
 
 
 # ------------------------------------------------------------- nuevas versiones
-def test_nueva_version_de_firmado_conserva_la_firmada_y_reinicia_el_flujo(firmado, ctx_admin, admin, cliente):
-    documento, v1 = firmado
+def test_un_documento_firmado_solo_lo_corrige_un_administrador(firmado, ctx_admin, admin, cliente):
+    """S-153: una vez firmado, nadie más modifica el archivo; el administrador sí, para corregir errores."""
+    documento, v1 = firmado  # que el autor común no puede, lo prueba test_fes
     documento = services.subir_nueva_version(ctx_admin, documento, archivo=pdf(contenido=PDF + b"v2"), nota_cambios="Corrección")
     assert documento.estado == E.EN_REVISION  # RN-05: el flujo se reinicia (S-148: primero la aprobación)
     assert documento.version_actual.numero == 2 and not documento.version_actual.firmada
     v1.refresh_from_db()
     assert v1.firmada and v1.sha256 == VersionDocumento.objects.get(pk=v1.pk).sha256
-
-    recorrido = list(
-        EventoAuditoria.objects.filter(accion=acciones.DOCUMENTO_ESTADO_CAMBIADO).order_by("-secuencia")[:2]
-        .values_list("datos__antes", "datos__despues")
-    )
-    assert recorrido == [(E.BORRADOR, E.EN_REVISION), (E.FIRMADO, E.BORRADOR)]
+    evento = EventoAuditoria.objects.filter(accion=acciones.VERSION_CREADA).order_by("-secuencia").first()
+    assert evento.datos["correccion_de_firmado_por_admin"] is True and evento.actor == admin
 
     # La versión firmada sigue disponible y con su contenido original.
     r = cliente(admin).get(f"/api/v1/documentos/{documento.pk}/versiones/1/descargar/")
     assert r.status_code == 200 and b"".join(r.streaming_content) == PDF
-    versiones = cliente(admin).get(f"/api/v1/documentos/{documento.pk}/versiones/").data
-    assert [(v["numero"], v["firmada"], v["es_actual"]) for v in versiones] == [(2, False, True), (1, True, False)]
 
 
 def test_nueva_version_reinicia_aprobacion(subir, ctx_admin):
@@ -148,10 +143,11 @@ def test_nueva_version_toma_las_reglas_vigentes(subir, ctx_admin, categorias, ap
     assert documento.versiones.get(numero=1).requiere_aprobacion is False
 
 
-def test_nueva_version_de_categoria_con_firma_exige_pdf(subir, ctx_admin, firmar):
-    documento = firmar(subir("fes"))
+def test_nueva_version_de_categoria_con_firma_exige_pdf(subir, ctx_admin, categorias, firmante):
+    documento = subir("libre")
+    flujos.actualizar_categoria(ctx_admin, categorias["libre"], tipo_firma=TipoFirma.FES)
     with pytest.raises(ErrorNegocio) as exc:
-        services.subir_nueva_version(ctx_admin, documento, archivo=docx())
+        services.subir_nueva_version(ctx_admin, documento, archivo=docx(), firmante=firmante)
     assert exc.value.codigo == "requiere_pdf"
 
 

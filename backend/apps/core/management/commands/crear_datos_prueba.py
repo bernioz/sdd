@@ -19,7 +19,6 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
 from apps.carpetas import services as carpetas
-from apps.carpetas.models import NivelAcceso
 from apps.core.contexto import Contexto
 from apps.documentos import services as documentos
 from apps.firmas import certificados
@@ -104,12 +103,12 @@ class Command(BaseCommand):
         finanzas = carpetas.crear_carpeta(ctx, nombre="Finanzas")
         operaciones = carpetas.crear_carpeta(ctx, nombre="Operaciones")
         proveedores = carpetas.crear_carpeta(ctx, nombre="Proveedores", padre=operaciones)
-        E, L = NivelAcceso.EDICION, NivelAcceso.LECTURA
-        carpetas.asignar_permisos(ctx, legal, [{"usuario": fea, "nivel": E}, {"usuario": fes, "nivel": L}])
-        carpetas.asignar_permisos(ctx, finanzas, [{"usuario": fes, "nivel": E}, {"usuario": fea, "nivel": L}])
-        carpetas.asignar_permisos(ctx, operaciones, [
-            {"usuario": usuario, "nivel": E}, {"usuario": fes, "nivel": E}, {"usuario": fea, "nivel": L},
-        ])
+        compartidas = carpetas.crear_carpeta(ctx, nombre="Circulares y reglamentos")
+        # S-153: acceso por áreas; los firmantes ven además todo lo público.
+        carpetas.configurar_acceso(ctx, legal, areas=[areas["Legal"]], compartida=False)
+        carpetas.configurar_acceso(ctx, finanzas, areas=[areas["Finanzas"]], compartida=False)
+        carpetas.configurar_acceso(ctx, operaciones, areas=[areas["Operaciones"], areas["Finanzas"]], compartida=False)
+        carpetas.configurar_acceso(ctx, compartidas, areas=[], compartida=True)
 
         def categoria(nombre, tipo_firma, descripcion):
             return flujos.crear_categoria(ctx, nombre=nombre, descripcion=descripcion, requiere_aprobacion=False,

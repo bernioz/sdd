@@ -1,9 +1,19 @@
 """
-Resolución del acceso efectivo por carpeta (RN-11).
+Resolución del acceso efectivo por carpeta (supuesto S-153, reemplaza RN-11 por persona).
 
-Regla: el nivel efectivo de un usuario sobre una carpeta es el del permiso
-explícito más cercano subiendo por el árbol (la propia carpeta primero). Si no
-hay ninguno, es Sin acceso. Los administradores tienen Edición en todas.
+El acceso se da por ÁREAS, no por persona:
+- Una carpeta puede tener varias áreas. Sus usuarios ven la carpeta (y sus
+  subcarpetas) y pueden subir archivos en ella (nivel Edición).
+- Una carpeta compartida (o dentro de una compartida), como Reglamentos o
+  Circulares, la ven todos los usuarios con área (Solo lectura); suben ahí los
+  firmantes (FES y FEA) y los administradores.
+- Los firmantes ven todas las carpetas (Solo lectura donde su área no tiene
+  acceso): así consultan los documentos públicos de todas las áreas.
+- Un usuario sin área (o con el área desactivada) no ve ninguna carpeta.
+- Los administradores tienen Edición en todas.
+
+Qué puede hacer cada uno con los DOCUMENTOS de la carpeta (editar solo lo
+propio, etc.) lo decide `apps.documentos.acceso`.
 """
 
 from functools import reduce
@@ -14,35 +24,57 @@ from rest_framework.exceptions import NotFound
 
 from apps.core.errores import SinPermiso
 
-from .models import ORDEN_NIVEL, Carpeta, NivelAcceso, PermisoCarpeta
+from .models import ORDEN_NIVEL, Carpeta, NivelAcceso
 
 
 def _ids_de_ruta(ruta):
     return [int(x) for x in ruta.strip("/").split("/") if x]
 
 
+def area_efectiva_id(usuario):
+    """Id del área del usuario si existe y está activa; si no, None."""
+    area_id = getattr(usuario, "area_id", None)
+    if area_id is None:
+        return None
+    area = usuario.area
+    return area_id if area.activa else None
+
+
 class ResolutorAcceso:
-    """Carga UNA vez los permisos explícitos del usuario y resuelve sin más consultas."""
+    """Carga UNA vez las carpetas de su área y las compartidas, y resuelve sin más consultas."""
 
     def __init__(self, usuario):
         self.usuario = usuario
-        self.es_admin = bool(usuario and usuario.is_authenticated and usuario.es_admin)
-        self._explicitos = {}
-        if usuario and usuario.is_authenticated and not self.es_admin:
-            self._explicitos = dict(
-                PermisoCarpeta.objects.filter(usuario=usuario).values_list("carpeta_id", "nivel")
-            )
+        autenticado = bool(usuario and usuario.is_authenticated)
+        self.es_admin = autenticado and usuario.es_admin
+        self.activo = autenticado and usuario.is_active
+        self.es_firmante = self.activo and usuario.es_firmante_autorizado
+        self.area_id = area_efectiva_id(usuario) if self.activo else None
+        self._de_area = set()
+        self._compartidas = set()
+        if self.activo and not self.es_admin and (self.area_id or self.es_firmante):
+            if self.area_id:
+                self._de_area = set(
+                    Carpeta.areas.through.objects.filter(area_id=self.area_id).values_list("carpeta_id", flat=True)
+                )
+            self._compartidas = set(Carpeta.objects.filter(compartida=True).values_list("id", flat=True))
         self._visibles = None
 
     def nivel_y_origen(self, carpeta=None, *, ruta=None):
-        """(nivel, id de la carpeta de donde se hereda o None)."""
+        """(nivel, id de la carpeta de donde viene el acceso o None)."""
         if self.es_admin:
             return NivelAcceso.EDICION, None
-        if not (self.usuario and self.usuario.is_active):
+        if not self.activo:
             return NivelAcceso.SIN_ACCESO, None
-        for cid in reversed(_ids_de_ruta(ruta if ruta is not None else carpeta.ruta)):
-            if cid in self._explicitos:
-                return self._explicitos[cid], cid
+        ids = _ids_de_ruta(ruta if ruta is not None else carpeta.ruta)
+        for cid in reversed(ids):
+            if cid in self._de_area:
+                return NivelAcceso.EDICION, cid
+        for cid in reversed(ids):
+            if cid in self._compartidas:
+                return (NivelAcceso.EDICION if self.es_firmante else NivelAcceso.LECTURA), cid
+        if self.es_firmante:
+            return NivelAcceso.LECTURA, None
         return NivelAcceso.SIN_ACCESO, None
 
     def nivel(self, carpeta=None, *, ruta=None):
@@ -52,21 +84,24 @@ class ResolutorAcceso:
         return ORDEN_NIVEL[self.nivel(carpeta)] >= ORDEN_NIVEL[nivel_minimo]
 
     def ids_visibles(self):
-        """None = todas (administrador). Si no, el conjunto de ids con al menos Solo lectura."""
+        """None = todas sin restricciones (administrador). Si no, el conjunto de ids con al menos Solo lectura."""
         if self.es_admin:
             return None
         if self._visibles is not None:
             return self._visibles
-        concedidas = [cid for cid, nivel in self._explicitos.items() if nivel != NivelAcceso.SIN_ACCESO]
-        visibles = set()
-        if concedidas:
-            rutas = Carpeta.objects.filter(id__in=concedidas).values_list("ruta", flat=True)
-            filtro = reduce(or_, (Q(ruta__startswith=r) for r in rutas))
-            for cid, ruta in Carpeta.objects.filter(filtro).values_list("id", "ruta"):
-                if self.nivel(ruta=ruta) != NivelAcceso.SIN_ACCESO:
-                    visibles.add(cid)
-        self._visibles = visibles
-        return visibles
+        if not self.activo:
+            self._visibles = set()
+        elif self.es_firmante:
+            self._visibles = set(Carpeta.objects.values_list("id", flat=True))
+        else:
+            raices = self._de_area | self._compartidas
+            visibles = set()
+            if raices:
+                rutas = Carpeta.objects.filter(id__in=raices).values_list("ruta", flat=True)
+                filtro = reduce(or_, (Q(ruta__startswith=r) for r in rutas))
+                visibles = set(Carpeta.objects.filter(filtro).values_list("id", flat=True))
+            self._visibles = visibles
+        return self._visibles
 
     def carpetas_visibles(self):
         ids = self.ids_visibles()
@@ -102,6 +137,35 @@ class ResolutorAcceso:
             raise NotFound()
         if ORDEN_NIVEL[nivel] < ORDEN_NIVEL[nivel_minimo]:
             raise SinPermiso(
-                "No tienes permiso de edición en esta carpeta.", codigo="requiere_edicion"
+                "No puedes subir archivos en esta carpeta: tu área no tiene acceso a ella.",
+                codigo="requiere_edicion",
             )
         return nivel
+
+
+def acceso_de_carpeta(carpeta):
+    """
+    Configuración de acceso de una carpeta para el administrador: áreas y
+    «compartida» propias, y lo que hereda de sus carpetas superiores.
+    """
+    ancestros = carpeta.ids_ruta[:-1]
+    nombres = dict(Carpeta.objects.filter(id__in=ancestros).values_list("id", "nombre"))
+    heredadas = []
+    vistos = set()
+    for cid in reversed(ancestros):
+        for area in Carpeta.objects.get(pk=cid).areas.all():
+            if area.pk not in vistos:
+                vistos.add(area.pk)
+                heredadas.append({"area": area, "desde": {"id": cid, "nombre": nombres.get(cid)}})
+    compartida_desde = next(
+        (cid for cid in reversed(ancestros) if Carpeta.objects.filter(pk=cid, compartida=True).exists()), None
+    )
+    return {
+        "carpeta": carpeta,
+        "compartida": carpeta.compartida,
+        "compartida_heredada_de": (
+            {"id": compartida_desde, "nombre": nombres.get(compartida_desde)} if compartida_desde else None
+        ),
+        "areas": list(carpeta.areas.all()),
+        "areas_heredadas": heredadas,
+    }

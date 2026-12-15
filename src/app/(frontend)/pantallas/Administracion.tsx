@@ -2,29 +2,139 @@
 
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react'
 import { api, ApiError, mensajeDe } from '../lib/api'
-import { accion, APROBACION_VISIBLE, fecha, fechaHora, haceCuanto, NIVELES, TIPOS_FIRMA } from '../lib/textos'
+import { accion, APROBACION_VISIBLE, fecha, fechaHora, haceCuanto, TIPOS_FIRMA } from '../lib/textos'
 import { ROLES } from '../lib/tipos'
-import type { Actividad, Area, Carpeta, Categoria, CertificadoFEA, Designacion, FilaMatriz, NivelAcceso, Paginado, ReglaCarpetaEstado, Rol, TipoFirma, Usuario, UsuarioDirectorio, VerificacionFirma } from '../lib/tipos'
+import type { AccesoCarpeta, Actividad, Area, Carpeta, Categoria, CertificadoFEA, Designacion, Paginado, ReglaCarpetaEstado, ResumenAdmin, Rol, SeccionAlerta, TipoFirma, Usuario, UsuarioDirectorio, VerificacionFirma } from '../lib/tipos'
 import { useApp } from '../contexto'
-import { Alerta, Avatar, Button, Cargando, Icon, Modal, PageTitle, Paginacion, Status, useAccion, useCarga } from '../ui'
-import { rutaCarpeta } from './Documentos'
+import { Alerta, Avatar, Button, Cargando, Icon, IconName, Modal, PageTitle, Paginacion, Status, useAccion, useCarga } from '../ui'
+import { Auditoria } from './Auditoria'
+import { arbolDe, NodoCarpeta, rutaCarpeta } from './Documentos'
 
-export type Tab = 'Usuarios' | 'Áreas' | 'Permisos por carpeta' | 'Reglas por categoría' | 'Reglas por carpeta' | 'Firmante FEA' | 'Verificar firma'
+// S-154: menú lateral agrupado y una portada («Resumen») con lo que requiere atención.
+export type Seccion = 'Resumen' | 'Usuarios' | 'Áreas' | 'Carpetas y acceso' | 'Categorías y reglas' | 'Firmante FEA' | 'Verificar firma' | 'Registro de actividad'
+const GRUPOS: [string | null, [Seccion, IconName][]][] = [
+  [null, [['Resumen', 'home']]],
+  ['Personas', [['Usuarios', 'users'], ['Áreas', 'tag']]],
+  ['Documentos', [['Carpetas y acceso', 'folder'], ['Categorías y reglas', 'file']]],
+  ['Firma', [['Firmante FEA', 'shield'], ['Verificar firma', 'check']]],
+  ['Seguridad', [['Registro de actividad', 'clock']]],
+]
+const DESCRIPCIONES: Record<Seccion, string> = {
+  'Resumen': 'Lo que requiere tu atención y el estado general del sistema.',
+  'Usuarios': 'Personas del sistema, su perfil y el área a la que pertenecen.',
+  'Áreas': 'Las áreas dan acceso a las carpetas: cada persona ve las carpetas de su área.',
+  'Carpetas y acceso': 'Qué áreas ven cada carpeta y qué regla de firma aplica en ella.',
+  'Categorías y reglas': 'Tipos de documento y la firma que exige cada uno.',
+  'Firmante FEA': 'Quién firma con firma electrónica avanzada y su certificado.',
+  'Verificar firma': 'Comprueba un documento firmado a partir de su código de verificación.',
+  'Registro de actividad': 'Trazabilidad completa de las acciones. El registro es de solo inserción y está encadenado por hash.',
+}
+// Nombres de las pestañas anteriores (enlaces guardados).
+const ANTIGUAS: Record<string, Seccion> = { 'Permisos por carpeta': 'Carpetas y acceso', 'Reglas por carpeta': 'Carpetas y acceso', 'Reglas por categoría': 'Categorías y reglas' }
+const SECCION_DE_ALERTA: Record<SeccionAlerta, Seccion> = { usuarios: 'Usuarios', areas: 'Áreas', carpetas: 'Carpetas y acceso', categorias: 'Categorías y reglas', 'firma-fea': 'Firmante FEA', registro: 'Registro de actividad', documentos: 'Resumen' }
+
+function marcas(r: ResumenAdmin | null): Partial<Record<Seccion, { texto: string; critica: boolean }>> {
+  if (!r) return {}
+  const m: Partial<Record<Seccion, { texto: string; critica: boolean }>> = {}
+  const critica = (s: Seccion) => r.alertas.some(a => a.nivel === 'critica' && SECCION_DE_ALERTA[a.seccion] === s)
+  if (r.usuarios.sin_area) m['Usuarios'] = { texto: String(r.usuarios.sin_area), critica: false }
+  if (r.carpetas.sin_acceso) m['Carpetas y acceso'] = { texto: String(r.carpetas.sin_acceso), critica: false }
+  if (r.categorias.sin_regla) m['Categorías y reglas'] = { texto: String(r.categorias.sin_regla), critica: false }
+  if (r.alertas.some(a => a.seccion === 'firma-fea')) m['Firmante FEA'] = { texto: '!', critica: critica('Firmante FEA') }
+  if (r.registro.integra === false) m['Registro de actividad'] = { texto: '!', critica: true }
+  return m
+}
 
 export function Administracion() {
-  const { ruta } = useApp()
-  const [tab, setTab] = useState<Tab>((ruta.seccion as Tab) || 'Usuarios')
-  const tabs: Tab[] = ['Usuarios', 'Áreas', 'Permisos por carpeta', 'Reglas por categoría', 'Reglas por carpeta', 'Firmante FEA', 'Verificar firma']
+  const { ruta, ir } = useApp()
+  const seccion: Seccion = ruta.screen === 'actividad' ? 'Registro de actividad' : ANTIGUAS[ruta.seccion ?? ''] ?? (ruta.seccion as Seccion) ?? 'Resumen'
+  const resumen = useCarga(() => api<ResumenAdmin>('/administracion/resumen/'), [])
+  const m = marcas(resumen.datos)
+  const abrir = (s: Seccion) => ir('administracion', { seccion: s })
   return <div className="page admin-page">
-    <PageTitle title="Administración" description="Gestiona usuarios, áreas, permisos, reglas de firma y el Firmante FEA."/>
-    <div className="admin-tabs">{tabs.map(x => <button className={tab === x ? 'active' : ''} onClick={() => setTab(x)} key={x}>{x}</button>)}</div>
-    {tab === 'Usuarios' && <Usuarios/>}
-    {tab === 'Áreas' && <Areas/>}
-    {tab === 'Permisos por carpeta' && <Permisos/>}
-    {tab === 'Reglas por categoría' && <ReglasCategoria/>}
-    {tab === 'Reglas por carpeta' && <ReglasCarpeta/>}
-    {tab === 'Firmante FEA' && <FirmanteFEA/>}
-    {tab === 'Verificar firma' && <VerificarFirma/>}
+    <PageTitle eyebrow="Administración" title={seccion === 'Resumen' ? 'Administración' : seccion} description={DESCRIPCIONES[seccion]}/>
+    <div className="sdd-admin">
+      <nav className="sdd-admin-nav" aria-label="Secciones de administración">
+        {GRUPOS.map(([grupo, items]) => <div key={grupo ?? 'inicio'}>
+          {grupo && <h6>{grupo}</h6>}
+          {items.map(([s, icono]) => <button key={s} className={seccion === s ? 'on' : ''} aria-current={seccion === s ? 'page' : undefined} onClick={() => abrir(s)}>
+            <Icon name={icono} size={16}/><span>{s}</span>{m[s] && <b className={m[s]!.critica ? 'critica' : ''}>{m[s]!.texto}</b>}
+          </button>)}
+        </div>)}
+      </nav>
+      <div className="sdd-admin-cuerpo">
+        {seccion === 'Resumen' && <Resumen resumen={resumen.datos} cargando={resumen.cargando} error={resumen.error} abrir={abrir}/>}
+        {seccion === 'Usuarios' && <Usuarios/>}
+        {seccion === 'Áreas' && <Areas/>}
+        {seccion === 'Carpetas y acceso' && <CarpetasYAcceso alCambiar={resumen.recargar}/>}
+        {seccion === 'Categorías y reglas' && <ReglasCategoria/>}
+        {seccion === 'Firmante FEA' && <FirmanteFEA/>}
+        {seccion === 'Verificar firma' && <VerificarFirma/>}
+        {seccion === 'Registro de actividad' && <Auditoria incrustada/>}
+      </div>
+    </div>
+  </div>
+}
+
+// ------------------------------------------------------------------ resumen --
+function Tarjeta({ titulo, icono, cifra, detalle, estado, accion, onClick }: { titulo: string; icono: IconName; cifra?: ReactNode; detalle: ReactNode; estado?: { texto: string; tono: 'ok' | 'aviso' | 'critica' }; accion: string; onClick: () => void }) {
+  return <section className="panel sdd-admin-tarjeta">
+    <h3><Icon name={icono} size={16}/>{titulo}</h3>
+    {cifra !== undefined && <strong className="sdd-admin-cifra">{cifra}</strong>}
+    <p>{detalle}</p>
+    {estado && <p className={`sdd-admin-estado ${estado.tono}`}>{estado.tono === 'ok' ? <Icon name="check" size={13}/> : <Icon name="warning" size={13}/>}{estado.texto}</p>}
+    <Button variant="secondary" onClick={onClick}>{accion}</Button>
+  </section>
+}
+
+function Resumen({ resumen: r, cargando, error, abrir }: { resumen: ResumenAdmin | null; cargando: boolean; error: string; abrir: (s: Seccion) => void }) {
+  const { abrirDocumento } = useApp()
+  const [verEstancados, setVerEstancados] = useState(false)
+  if (cargando) return <Cargando/>
+  if (error || !r) return <Alerta>{error || 'No se pudo cargar el resumen.'}</Alerta>
+  const plural = (n: number, s: string, p: string) => `${n} ${n === 1 ? s : p}`
+  const cert = r.firmante_fea?.certificado
+  return <div className="sdd-admin-resumen">
+    {r.alertas.length === 0
+      ? <Alerta tipo="ok">Todo en orden: no hay nada que requiera tu atención.</Alerta>
+      : <div className="sdd-admin-alertas">{r.alertas.map(a => <div key={a.codigo} className={`sdd-admin-alerta ${a.nivel}`}>
+          <Icon name="warning" size={17}/><span>{a.mensaje}</span>
+          {a.seccion === 'documentos'
+            ? <Button variant="secondary" onClick={() => setVerEstancados(v => !v)}>{verEstancados ? 'Ocultar documentos' : 'Ver documentos'}</Button>
+            : <Button variant="secondary" onClick={() => abrir(SECCION_DE_ALERTA[a.seccion])}>Revisar</Button>}
+        </div>)}</div>}
+    {verEstancados && r.documentos.lista_estancados.length > 0 && <section className="panel sdd-admin-estancados">
+      <h3>Documentos esperando revisión o firma hace más de {r.documentos.dias_estancado} días</h3>
+      {r.documentos.lista_estancados.map(d => <div key={d.id}>
+        <span><strong>{d.titulo}</strong><small><Status>{d.estado}</Status> hace {plural(d.dias, 'día', 'días')}{d.responsable && ` · espera a ${d.responsable}`}</small></span>
+        <Button variant="secondary" icon="eye" onClick={() => abrirDocumento(d.id)}>Abrir</Button>
+      </div>)}
+      {r.documentos.estancados > r.documentos.lista_estancados.length && <p className="sdd-ayuda">Se muestran los {r.documentos.lista_estancados.length} más antiguos de {r.documentos.estancados}.</p>}
+    </section>}
+    <div className="sdd-admin-tarjetas">
+      <Tarjeta titulo="Usuarios" icono="users" cifra={r.usuarios.activos} detalle={`activos · ${plural(r.usuarios.inactivos, 'inactivo', 'inactivos')}`}
+        estado={r.usuarios.sin_area ? { texto: `${plural(r.usuarios.sin_area, 'usuario', 'usuarios')} sin área`, tono: 'aviso' } : { texto: 'Todos tienen área', tono: 'ok' }}
+        accion="Gestionar usuarios" onClick={() => abrir('Usuarios')}/>
+      <Tarjeta titulo="Áreas" icono="tag" cifra={r.areas.activas} detalle="áreas activas"
+        estado={r.areas.sin_integrantes ? { texto: `${plural(r.areas.sin_integrantes, 'área', 'áreas')} sin integrantes`, tono: 'aviso' } : { texto: 'Todas tienen integrantes', tono: 'ok' }}
+        accion="Gestionar áreas" onClick={() => abrir('Áreas')}/>
+      <Tarjeta titulo="Carpetas" icono="folder" cifra={r.carpetas.total} detalle={`carpetas y subcarpetas · ${plural(r.carpetas.compartidas, 'compartida', 'compartidas')}`}
+        estado={r.carpetas.sin_acceso ? { texto: `${plural(r.carpetas.sin_acceso, 'carpeta', 'carpetas')} sin áreas con acceso`, tono: 'aviso' } : { texto: 'Todas tienen acceso asignado', tono: 'ok' }}
+        accion="Gestionar carpetas" onClick={() => abrir('Carpetas y acceso')}/>
+      <Tarjeta titulo="Categorías" icono="file" cifra={r.categorias.activas} detalle="categorías activas"
+        estado={r.categorias.sin_regla ? { texto: `${plural(r.categorias.sin_regla, 'categoría', 'categorías')} sin regla propia`, tono: 'aviso' } : { texto: 'Todas tienen regla de firma', tono: 'ok' }}
+        accion="Gestionar categorías" onClick={() => abrir('Categorías y reglas')}/>
+      <Tarjeta titulo="Firmante FEA" icono="shield" cifra={r.firmante_fea ? <span className="sdd-admin-nombre">{r.firmante_fea.usuario.nombre_completo}</span> : '—'}
+        detalle={cert ? `Certificado vence el ${fecha(cert.fecha_vencimiento)}` : r.firmante_fea ? 'Sin certificado registrado' : 'No hay Firmante FEA designado'}
+        estado={!r.firmante_fea || !cert ? { texto: 'Requiere configuración', tono: 'aviso' }
+          : cert.dias_restantes < 0 ? { texto: 'Certificado vencido', tono: 'critica' }
+          : cert.estado === 'POR_VENCER' ? { texto: cert.dias_restantes === 0 ? 'Vence hoy' : `Vence en ${plural(cert.dias_restantes, 'día', 'días')}`, tono: r.alertas.some(a => a.codigo === 'certificado_por_vencer' && a.nivel === 'critica') ? 'critica' : 'aviso' }
+          : { texto: 'Certificado vigente', tono: 'ok' }}
+        accion="Gestionar" onClick={() => abrir('Firmante FEA')}/>
+      <Tarjeta titulo="Registro de actividad" icono="clock" cifra={r.registro.eventos_hoy} detalle={`eventos hoy${r.registro.ultimo_evento ? ` · último ${fechaHora(r.registro.ultimo_evento)}` : ''}`}
+        estado={r.registro.integra === null ? { texto: 'Aún no se verifica la integridad', tono: 'aviso' } : r.registro.integra ? { texto: `Registro íntegro (verificado ${fechaHora(r.registro.fecha_verificacion!)})`, tono: 'ok' } : { texto: 'Se detectaron alteraciones', tono: 'critica' }}
+        accion="Ver registro" onClick={() => abrir('Registro de actividad')}/>
+    </div>
   </div>
 }
 
@@ -64,6 +174,7 @@ function ModalUsuario({ usuario, onClose, onListo }: { usuario?: Usuario; onClos
         <label className="sdd-campo"><span>Área</span><select value={d.area} onChange={e => set('area', e.target.value)}><option value="">Sin área</option>{areas.datos?.results.map(a => <option key={a.id} value={a.id}>{a.nombre}</option>)}{usuario?.area && !areas.datos?.results.some(a => a.id === usuario.area?.id) && <option value={usuario.area.id}>{usuario.area.nombre} (desactivada)</option>}</select></label>
       </div>
       {perfil && <small className="sdd-ayuda"><Icon name="shield" size={12}/> {perfil.descripcion}</small>}
+      {!d.area && d.rol === 'USUARIO' && <small className="sdd-ayuda"><Icon name="warning" size={12}/> Sin área no verá ninguna carpeta: el acceso se da por área.</small>}
       {!usuario && <label className="sdd-campo"><span>Contraseña temporal *</span><input type="text" value={d.password_temporal} onChange={e => set('password_temporal', e.target.value)} required minLength={10}/><small className="sdd-ayuda">La persona deberá cambiarla al iniciar sesión. Entrégasela por un canal seguro.</small></label>}
       <small className="sdd-ayuda"><Icon name="lock" size={12}/> Todos los perfiles inician sesión con un código que llega a su correo.</small>
     </form>
@@ -180,49 +291,102 @@ function Areas() {
   </section>
 }
 
-// ----------------------------------------------------------------- permisos --
-function SelectorCarpeta({ valor, onChange }: { valor: string; onChange: (v: string) => void }) {
-  const carpetas = useCarga(() => api<Carpeta[]>('/carpetas/arbol/'), [])
-  const opciones = useMemo(() => (carpetas.datos ?? []).map(c => ({ id: c.id, nombre: rutaCarpeta(carpetas.datos ?? [], c.id) })).sort((a, b) => a.nombre.localeCompare(b.nombre)), [carpetas.datos])
-  useEffect(() => { if (!valor && opciones[0]) onChange(String(opciones[0].id)) }, [opciones, valor, onChange])
-  return <select className="sdd-select" value={valor} onChange={e => onChange(e.target.value)}>{opciones.length === 0 && <option value="">No hay carpetas</option>}{opciones.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
+// --------------------------------------------------------- carpetas y acceso --
+/** Áreas efectivas de una carpeta (propias y de sus carpetas superiores) y si es compartida. */
+function accesoEfectivo(carpetas: Carpeta[], id: number) {
+  const porId = new Map(carpetas.map(c => [c.id, c]))
+  let c = porId.get(id)
+  let areas = 0, compartida = false
+  while (c) { areas += c.areas?.length ?? 0; compartida ||= c.compartida; c = c.padre ? porId.get(c.padre) : undefined }
+  return { areas, compartida }
 }
 
-function Permisos() {
-  const { avisar } = useApp()
-  const [carpeta, setCarpeta] = useState('')
-  const [cambios, setCambios] = useState<Record<number, NivelAcceso | null>>({})
-  const [motivo, setMotivo] = useState('')
-  const matriz = useCarga(async () => carpeta ? api<FilaMatriz[]>(`/carpetas/${carpeta}/matriz/`) : [], [carpeta])
-  const arbol = useCarga(() => api<Carpeta[]>('/carpetas/arbol/'), [])
-  // En una carpeta principal no hay nada que heredar: «sin permiso propio» equivale a Sin acceso,
-  // así que esa opción se llama «Sin acceso» y no se ofrece además el Sin acceso explícito.
-  const principal = arbol.datos?.find(c => String(c.id) === carpeta)?.padre === null
-  const niveles = (Object.keys(NIVELES) as NivelAcceso[]).filter(n => !(principal && n === 'SIN_ACCESO'))
-  const { ocupado, error, ejecutar } = useAccion()
-  useEffect(() => setCambios({}), [carpeta])
-  const guardar = async () => {
-    const lista = Object.entries(cambios).map(([usuario, nivel]) => ({ usuario: Number(usuario), nivel }))
-    const ok = await ejecutar(async () => { matriz.setDatos(await api<FilaMatriz[]>(`/carpetas/${carpeta}/permisos/`, { method: 'PUT', json: { cambios: lista, motivo } })) })
-    if (ok) { setCambios({}); setMotivo(''); avisar('Permisos guardados.') }
-  }
-  return <section className="panel matrix">
-    <div className="matrix-head"><div><h2>Matriz de permisos</h2><p>Define el nivel de acceso de cada persona. En las subcarpetas, «Heredar» toma el permiso de la carpeta superior; en las carpetas principales la opción equivalente es «Sin acceso». Los administradores tienen acceso total.</p></div>
-      <div className="sdd-acciones"><SelectorCarpeta valor={carpeta} onChange={setCarpeta}/><Button onClick={guardar} disabled={ocupado || !Object.keys(cambios).length}>Guardar cambios</Button></div></div>
-    <Alerta>{error}</Alerta>
-    {Object.keys(cambios).length > 0 && <div className="sdd-franja"><input className="sdd-input" value={motivo} onChange={e => setMotivo(e.target.value)} placeholder="Motivo del cambio (opcional, queda en la auditoría)"/></div>}
-    <div className="matrix-row head sdd-matriz"><span>Persona</span><span>Permiso propio en esta carpeta</span><span>Acceso efectivo</span></div>
-    {matriz.cargando ? <Cargando/> : matriz.error ? <Alerta>{matriz.error}</Alerta> : matriz.datos?.map(f => {
-      const actual = f.usuario.id in cambios ? cambios[f.usuario.id] : f.nivel_explicito
-      const valor = principal && actual === 'SIN_ACCESO' ? null : actual
-      return <div className="matrix-row sdd-matriz" key={f.usuario.id}>
-        <strong><Avatar nombre={f.usuario.nombre_completo} id={f.usuario.id}/>{f.usuario.nombre_completo}<small>{f.usuario.email}</small></strong>
-        {f.por_rol_administrador ? <span className="sdd-ayuda">Administrador (acceso total)</span> :
-          <select value={valor ?? ''} onChange={e => setCambios(c => ({ ...c, [f.usuario.id]: (e.target.value || null) as NivelAcceso | null }))}><option value="">{principal ? 'Sin acceso' : 'Heredar'}</option>{niveles.map(n => <option key={n} value={n}>{NIVELES[n]}</option>)}</select>}
-        <span>{NIVELES[f.nivel_efectivo]}{f.heredado_de && <small> · heredado de {f.heredado_de.nombre}</small>}</span>
+function NodoAdmin({ n, todas, activa, onElegir }: { n: NodoCarpeta; todas: Carpeta[]; activa: number | null; onElegir: (id: number) => void }) {
+  const ef = accesoEfectivo(todas, n.id)
+  return <li>
+    <button className={activa === n.id ? 'on' : ''} onClick={() => onElegir(n.id)}>
+      <Icon name="folder" size={16}/><span>{n.nombre}</span>
+      {n.compartida && <em className="compartida" title="Compartida: la ven todas las áreas">Compartida</em>}
+      {!ef.areas && !ef.compartida && <em className="sin-acceso" title="Ningún área tiene acceso">Sin acceso</em>}
+      {!!n.areas?.length && <small>{n.areas.map(a => a.nombre).join(', ')}</small>}
+    </button>
+    {n.hijos.length > 0 && <ul>{n.hijos.map(h => <NodoAdmin key={h.id} n={h} todas={todas} activa={activa} onElegir={onElegir}/>)}</ul>}
+  </li>
+}
+
+function CarpetasYAcceso({ alCambiar }: { alCambiar: () => void }) {
+  const { ir } = useApp()
+  const carpetas = useCarga(() => api<Carpeta[]>('/carpetas/arbol/'), [])
+  const [sel, setSel] = useState<number | null>(null)
+  const [tab, setTab] = useState<'acceso' | 'regla'>('acceso')
+  const arbol = useMemo(() => arbolDe(carpetas.datos ?? []), [carpetas.datos])
+  useEffect(() => { if (sel === null && arbol[0]) setSel(arbol[0].id) }, [arbol, sel])
+  if (carpetas.cargando) return <Cargando/>
+  if (carpetas.error) return <Alerta>{carpetas.error}</Alerta>
+  if (!arbol.length) return <section className="panel sdd-panel"><p className="sdd-vacio">Aún no hay carpetas.</p><Button icon="folder" onClick={() => ir('documentos', { seccion: 'nueva-carpeta' })}>Crear carpeta</Button></section>
+  const cambio = () => { carpetas.recargar(); alCambiar() }
+  return <div className="sdd-admin-carpetas">
+    <section className="panel sdd-admin-arbol">
+      <div className="sdd-admin-arbol-head"><strong>Carpetas</strong><Button variant="secondary" icon="plus" onClick={() => ir('documentos', { seccion: 'nueva-carpeta' })}>Nueva</Button></div>
+      <ul>{arbol.map(n => <NodoAdmin key={n.id} n={n} todas={carpetas.datos ?? []} activa={sel} onElegir={setSel}/>)}</ul>
+    </section>
+    {sel !== null && <section className="panel sdd-admin-detalle">
+      <div className="sdd-admin-detalle-head"><span><small>Carpeta</small><strong>{rutaCarpeta(carpetas.datos ?? [], sel)}</strong></span></div>
+      <div className="admin-tabs sdd-admin-subtabs">
+        <button className={tab === 'acceso' ? 'active' : ''} onClick={() => setTab('acceso')}>Acceso por áreas</button>
+        <button className={tab === 'regla' ? 'active' : ''} onClick={() => setTab('regla')}>Regla de firma</button>
       </div>
-    })}
-  </section>
+      {tab === 'acceso' ? <AccesoDeCarpeta key={sel} carpeta={sel} onGuardado={cambio}/> : <ReglaDeCarpeta key={sel} carpeta={sel}/>}
+    </section>}
+  </div>
+}
+
+function AccesoDeCarpeta({ carpeta, onGuardado }: { carpeta: number; onGuardado: () => void }) {
+  const { avisar } = useApp()
+  const acceso = useCarga(() => api<AccesoCarpeta>(`/carpetas/${carpeta}/acceso/`), [carpeta])
+  const areas = useAreas(true)
+  const [marcadas, setMarcadas] = useState<number[]>([])
+  const [compartida, setCompartida] = useState(false)
+  const [motivo, setMotivo] = useState('')
+  const { ocupado, error, ejecutar } = useAccion()
+  useEffect(() => {
+    if (acceso.datos) { setMarcadas(acceso.datos.areas.map(a => a.id)); setCompartida(acceso.datos.compartida) }
+  }, [acceso.datos])
+  if (acceso.cargando) return <Cargando/>
+  if (acceso.error || !acceso.datos) return <Alerta>{acceso.error}</Alerta>
+  const a = acceso.datos
+  const heredadas = new Map(a.areas_heredadas.map(h => [h.area.id, h.desde]))
+  const original = a.areas.map(x => x.id).sort().join(',')
+  const cambiado = [...marcadas].sort().join(',') !== original || compartida !== a.compartida
+  const alternar = (id: number) => setMarcadas(m => m.includes(id) ? m.filter(x => x !== id) : [...m, id])
+  const guardar = async () => {
+    const ok = await ejecutar(async () => { acceso.setDatos(await api<AccesoCarpeta>(`/carpetas/${carpeta}/acceso/`, { method: 'PUT', json: { areas: marcadas, compartida, motivo } })) })
+    if (ok) { setMotivo(''); avisar('Acceso de la carpeta guardado.'); onGuardado() }
+  }
+  // Áreas desactivadas que la carpeta aún tiene: se muestran para poder quitarlas.
+  const lista = [...(areas.datos?.results ?? []), ...a.areas.filter(x => !areas.datos?.results.some(r => r.id === x.id)).map(x => ({ ...x, activa: false }))]
+  const sinNadie = !marcadas.length && !heredadas.size && !compartida && !a.compartida_heredada_de
+  return <div className="sdd-form sdd-admin-acceso">
+    <Alerta>{error}</Alerta>
+    <div className="sdd-admin-regla-texto"><Icon name="shield" size={15}/><span>Las personas de las áreas marcadas ven esta carpeta y sus subcarpetas, y pueden subir archivos. Cada persona solo modifica lo que subió; los firmantes ven además lo público de todas las áreas.</span></div>
+    <label className={`sdd-check sdd-admin-compartida ${a.compartida_heredada_de ? 'deshabilitado' : ''}`}>
+      <input type="checkbox" checked={compartida || !!a.compartida_heredada_de} disabled={!!a.compartida_heredada_de} onChange={e => setCompartida(e.target.checked)}/>
+      <span><strong>Carpeta compartida</strong> (circulares, reglamentos…)<small>La ven todas las áreas; solo suben los firmantes FES y FEA y los administradores.{a.compartida_heredada_de && ` Heredado de «${a.compartida_heredada_de.nombre}».`}</small></span>
+    </label>
+    <div className="sdd-admin-areas">
+      <h4>Áreas con acceso</h4>
+      {areas.cargando ? <Cargando/> : lista.length === 0 ? <p className="sdd-ayuda">Aún no hay áreas. Créalas en <strong>Áreas</strong>.</p> : lista.map(ar => {
+        const desde = heredadas.get(ar.id)
+        return <label key={ar.id} className={`sdd-check ${desde ? 'deshabilitado' : ''}`}>
+          <input type="checkbox" checked={!!desde || marcadas.includes(ar.id)} disabled={!!desde} onChange={() => alternar(ar.id)}/>
+          <span>{ar.nombre}{!ar.activa && <small> (desactivada)</small>}{desde && <small> · heredada de «{desde.nombre}»</small>}</span>
+        </label>
+      })}
+    </div>
+    {sinNadie && <Alerta tipo="aviso">Ningún área tiene acceso: solo la ven los administradores y los firmantes.</Alerta>}
+    {cambiado && <input className="sdd-input" value={motivo} onChange={e => setMotivo(e.target.value)} placeholder="Motivo del cambio (opcional, queda en el registro de actividad)"/>}
+    <div className="sdd-acciones"><Button icon="check" onClick={guardar} disabled={ocupado || !cambiado}>Guardar acceso</Button></div>
+  </div>
 }
 
 // ------------------------------------------------------------ reglas de flujo --
@@ -295,10 +459,9 @@ function ReglasCategoria() {
   </section>
 }
 
-function ReglasCarpeta() {
+function ReglaDeCarpeta({ carpeta }: { carpeta: number }) {
   const { avisar } = useApp()
-  const [carpeta, setCarpeta] = useState('')
-  const estado = useCarga(async () => carpeta ? api<ReglaCarpetaEstado>(`/carpetas/${carpeta}/regla/`) : null, [carpeta])
+  const estado = useCarga(() => api<ReglaCarpetaEstado>(`/carpetas/${carpeta}/regla/`), [carpeta])
   const [regla, setRegla] = useState<{ requiere: boolean | null; tipo: TipoFirma | null; aprobador: string }>({ requiere: false, tipo: 'SIN_FIRMA', aprobador: '' })
   const { ocupado, error, ejecutar } = useAccion()
   useEffect(() => {
@@ -311,16 +474,16 @@ function ReglasCarpeta() {
   }
   const quitar = async () => { if (await ejecutar(() => api(`/carpetas/${carpeta}/regla/`, { method: 'DELETE' }))) { avisar('Regla eliminada.'); estado.recargar() } }
   const e = estado.datos
-  return <section className="panel sdd-panel">
-    <div className="matrix-head"><div><h2>Regla por defecto de la carpeta</h2><p>Se aplica a las categorías sin regla propia. Las subcarpetas la heredan.</p></div><SelectorCarpeta valor={carpeta} onChange={setCarpeta}/></div>
-    {estado.cargando ? <Cargando/> : estado.error ? <Alerta>{estado.error}</Alerta> : e && <div className="sdd-form">
-      <Alerta>{error}</Alerta>
-      {e.advertencias.map(a => <Alerta tipo="aviso" key={a}>{a}</Alerta>)}
-      <Alerta tipo="info">{e.efectiva ? `Regla efectiva: ${TIPOS_FIRMA[e.efectiva.tipo_firma]}${e.heredada_de ? ` (heredada de ${e.heredada_de.nombre})` : ''}.` : 'Sin regla efectiva: se usa la regla por defecto del sistema.'} {e.nota}</Alerta>
-      <CamposRegla requiere={regla.requiere} tipo={regla.tipo} aprobador={regla.aprobador} onChange={c => setRegla(r => ({ ...r, ...c }))}/>
-      <div className="sdd-acciones"><Button onClick={guardar} disabled={ocupado || !carpeta}>Guardar regla propia</Button>{e.propia && <Button variant="ghost" icon="trash" onClick={quitar} disabled={ocupado}>Quitar regla propia</Button>}</div>
-    </div>}
-  </section>
+  if (estado.cargando) return <Cargando/>
+  if (estado.error || !e) return <Alerta>{estado.error}</Alerta>
+  return <div className="sdd-form sdd-admin-acceso">
+    <Alerta>{error}</Alerta>
+    <div className="sdd-admin-regla-texto"><Icon name="file" size={15}/><span>Se aplica a los documentos cuya categoría no tiene regla propia (la regla de la categoría prevalece). Las subcarpetas la heredan.</span></div>
+    {e.advertencias.map(a => <Alerta tipo="aviso" key={a}>{a}</Alerta>)}
+    <Alerta tipo="info">{e.efectiva ? `Regla efectiva: ${TIPOS_FIRMA[e.efectiva.tipo_firma]}${e.heredada_de ? ` (heredada de ${e.heredada_de.nombre})` : ''}.` : 'Sin regla efectiva: las categorías sin regla propia no se pueden subir aquí.'}</Alerta>
+    <CamposRegla requiere={regla.requiere} tipo={regla.tipo} aprobador={regla.aprobador} onChange={c => setRegla(r => ({ ...r, ...c }))}/>
+    <div className="sdd-acciones"><Button icon="check" onClick={guardar} disabled={ocupado}>Guardar regla propia</Button>{e.propia && <Button variant="secondary" icon="trash" onClick={quitar} disabled={ocupado}>Quitar regla propia</Button>}</div>
+  </div>
 }
 
 // ------------------------------------------------------------- firmante FEA --

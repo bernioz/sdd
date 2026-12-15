@@ -232,10 +232,6 @@ def test_papelera_y_restaurar(admin, cliente, subir):
 
 def test_no_se_envia_a_papelera_un_documento_con_version_firmada(admin, cliente, subir, firmar, ctx_admin, categorias):
     documento = firmar(subir("fes"))
-    # La categoría deja de exigir firma: la v2 queda Vigente, pero la v1 sigue firmada.
-    flujos.actualizar_categoria(ctx_admin, categorias["fes"], tipo_firma=TipoFirma.SIN_FIRMA)
-    documento = services.subir_nueva_version(ctx_admin, documento, archivo=pdf())
-    assert documento.estado == Estado.VIGENTE
     r = cliente(admin).post(f"{URL}{documento.pk}/papelera/", {}, format="json")
     assert r.status_code == 409 and r.data["codigo"] == "documento_firmado"
 

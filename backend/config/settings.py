@@ -200,6 +200,9 @@ FIRMA_CONFIRMACION_VIGENCIA_MIN = env.int("FIRMA_CONFIRMACION_VIGENCIA_MIN", def
 # vacío = «Firmar con FEA» responde que aún no está disponible.
 FIRMA_FEA_METODO = env("FIRMA_FEA_METODO", default="")
 FIRMA_FEA_DIAS_AVISO_CERTIFICADO = env.int("FIRMA_FEA_DIAS_AVISO_CERTIFICADO", default=30)  # HU-32
+# Portada de Administración (S-154): alerta en rojo desde estos días y documentos estancados.
+FIRMA_FEA_DIAS_CRITICO_CERTIFICADO = env.int("FIRMA_FEA_DIAS_CRITICO_CERTIFICADO", default=7)
+ADMIN_DIAS_DOCUMENTO_ESTANCADO = env.int("ADMIN_DIAS_DOCUMENTO_ESTANCADO", default=7)
 
 # --------------------------------------------------------------------------- #
 # Django REST Framework

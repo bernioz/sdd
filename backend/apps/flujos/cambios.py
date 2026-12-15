@@ -80,9 +80,11 @@ def crear_solicitud(ctx, documento, *, requiere_aprobacion, tipo_firma, motivo, 
         raise ErrorNegocio("El motivo es obligatorio.", codigo="motivo_requerido")  # CU-07 A1
     if documento.en_papelera:
         raise ErrorNegocio("El documento está en la papelera.", codigo="documento_en_papelera")
-    if documento.estado == Estado.FIRMADO:
-        raise Conflicto(  # CU-07 A2, HU-18
-            "Un documento firmado no admite cambio de flujo: crea una nueva versión.", codigo="documento_firmado"
+    if documento.estado == Estado.FIRMADO or (
+        documento.versiones.filter(firmada=True).exists() and not ctx.actor.es_admin
+    ):
+        raise Conflicto(  # CU-07 A2, HU-18; S-153: tampoco después de vencer (salvo un administrador)
+            "Un documento firmado no admite cambio de flujo.", codigo="documento_firmado"
         )
     validar_regla(requiere_aprobacion, tipo_firma, aprobador)
     version = documento.version_actual

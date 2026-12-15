@@ -30,7 +30,8 @@ CARPETA_CREADA = "carpeta.creada"
 CARPETA_ACTUALIZADA = "carpeta.actualizada"
 CARPETA_MOVIDA = "carpeta.movida"
 CARPETA_ELIMINADA = "carpeta.eliminada"
-PERMISO_CARPETA_CAMBIADO = "carpeta.permiso_cambiado"
+PERMISO_CARPETA_CAMBIADO = "carpeta.permiso_cambiado"  # histórico: permisos por persona (antes de S-153)
+ACCESO_CARPETA_CAMBIADO = "carpeta.acceso_cambiado"
 
 # Reglas de flujo
 CATEGORIA_CREADA = "flujo.categoria_creada"

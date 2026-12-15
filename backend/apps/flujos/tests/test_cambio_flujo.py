@@ -40,6 +40,17 @@ def _firmante(firmante):
     return firmante
 
 
+@pytest.fixture
+def subir(subir, editor, ctx_de):
+    """S-153: solo el autor pide cambios de flujo, así que aquí los documentos los sube el editor."""
+
+    def _subir(*args, **kwargs):
+        kwargs.setdefault("ctx", ctx_de(editor))
+        return subir(*args, **kwargs)
+
+    return _subir
+
+
 def _solicitar(c, documento, **cambios_):
     cuerpo = {"requiere_aprobacion": False, "tipo_firma": TipoFirma.FES, "motivo": "Lo exige el cliente."} | cambios_
     if cuerpo["tipo_firma"] == TipoFirma.FES and "firmante" not in cuerpo:
@@ -78,10 +89,11 @@ def test_motivo_obligatorio(subir, editor, cliente, motivo):
     assert not SolicitudCambioFlujo.objects.exists()
 
 
-def test_requiere_permiso_de_edicion(subir, usuario, carpeta, dar_permiso, cliente):
-    d = subir("libre")
-    dar_permiso(usuario, carpeta, NivelAcceso.LECTURA)
-    assert _solicitar(cliente(usuario), d).status_code == 403
+def test_solo_el_autor_pide_cambio_de_flujo(subir, ctx_admin, usuario, carpeta, dar_permiso, cliente):
+    d = subir("libre", ctx=ctx_admin)  # S-153: su área ve el documento, pero no es suyo
+    dar_permiso(usuario, carpeta, NivelAcceso.EDICION)
+    r = _solicitar(cliente(usuario), d)
+    assert r.status_code == 403 and r.data["codigo"] == "requiere_edicion"
     dar_permiso(usuario, carpeta, NivelAcceso.SIN_ACCESO)
     assert _solicitar(cliente(usuario), d).status_code == 404
 

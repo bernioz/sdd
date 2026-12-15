@@ -28,6 +28,10 @@ class Carpeta(models.Model):
     creada_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # Acceso por áreas (supuesto S-153): las áreas marcadas (y las de las carpetas
+    # superiores) ven y suben; una carpeta compartida (o dentro de una) la ven todos.
+    areas = models.ManyToManyField("usuarios.Area", blank=True, related_name="carpetas")
+    compartida = models.BooleanField(default=False)
     fecha_creacion = models.DateTimeField(auto_now_add=True)
     fecha_actualizacion = models.DateTimeField(auto_now=True)
 
@@ -53,31 +57,3 @@ class Carpeta(models.Model):
     def ids_ruta(self):
         """Ids desde la raíz hasta esta carpeta (inclusive)."""
         return [int(x) for x in self.ruta.strip("/").split("/") if x]
-
-
-class PermisoCarpeta(models.Model):
-    """
-    Nivel de acceso EXPLÍCITO de un usuario sobre una carpeta (HU-05).
-
-    El nivel efectivo se hereda del ancestro más cercano con un permiso
-    explícito; sin ninguno, es Sin acceso. Un "Sin acceso" explícito en una
-    subcarpeta corta la herencia. Los administradores ven todas las carpetas.
-    """
-
-    carpeta = models.ForeignKey(Carpeta, on_delete=models.CASCADE, related_name="permisos")
-    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="permisos_carpeta")
-    nivel = models.CharField(max_length=10, choices=NivelAcceso.choices)
-    asignado_por = models.ForeignKey(
-        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
-    )
-    fecha_asignacion = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        verbose_name = "permiso de carpeta"
-        verbose_name_plural = "permisos de carpeta"
-        constraints = [
-            models.UniqueConstraint(fields=["carpeta", "usuario"], name="permiso_carpeta_unico"),
-        ]
-
-    def __str__(self):
-        return f"{self.usuario} → {self.carpeta}: {self.get_nivel_display()}"

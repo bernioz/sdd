@@ -163,18 +163,25 @@ def test_aviso_por_firmar_solo_al_asignado(subir, autor, ctx_de, firmante, otro_
     assert avisados == [(eventos.DOCUMENTO_POR_APROBAR, {firmante.pk})]  # S-148: primero lo aprueba
 
 
-def test_nueva_version_conserva_el_firmante(subir, autor, ctx_de, firmante, firmar):
-    d = firmar(subir("fes", ctx=ctx_de(autor)))
+def test_nueva_version_conserva_el_firmante(subir, autor, ctx_de, firmante):
+    from apps.flujos.aprobaciones import decidir
+
+    d = subir("fes", ctx=ctx_de(autor), aprobar=False)
+    d, _ = decidir(ctx_de(firmante), d, "CAMBIOS_SOLICITADOS", "Corrige la fecha.")
     d = documentos.subir_nueva_version(ctx_de(autor), d, archivo=pdf())
     assert d.estado == E.EN_REVISION and d.version_actual.firmante == d.version_actual.aprobador == firmante
 
 
-def test_quien_sube_la_version_no_puede_ser_su_firmante(subir, autor, ctx_de, firmante, dar_permiso, carpeta, firmar):
-    dar_permiso(firmante, carpeta, NivelAcceso.EDICION)  # puede subir versiones
-    d = firmar(subir("fes", ctx=ctx_de(autor)))
+def test_el_firmante_no_sube_versiones_de_documentos_ajenos(subir, autor, ctx_de, firmante, dar_permiso, carpeta):
+    """S-153: solo el autor sube nuevas versiones, así que el firmante nunca firma una versión que él subió."""
+    from apps.flujos.aprobaciones import decidir
+
+    dar_permiso(firmante, carpeta, NivelAcceso.EDICION)  # su área tiene acceso a la carpeta
+    d = subir("fes", ctx=ctx_de(autor), aprobar=False)
+    d, _ = decidir(ctx_de(firmante), d, "CAMBIOS_SOLICITADOS", "Corrige la fecha.")
     with pytest.raises(Exception) as exc:
         documentos.subir_nueva_version(ctx_de(firmante), d, archivo=pdf())
-    assert exc.value.codigo == "firmante_es_autor"
+    assert exc.value.codigo == "requiere_edicion"
 
 
 # ---------------------------------------------------------- aprobación opcional --
