@@ -835,3 +835,7 @@ body:has(.login){min-width:0}
 .sdd-admin-acciones{display:flex;justify-content:flex-end}
 .sdd-admin-registro{display:flex;flex-direction:column;gap:12px}
 @media (max-width:1280px){.sdd-admin-tarjetas{grid-template-columns:repeat(2,minmax(0,1fr))}.sdd-admin-carpetas{grid-template-columns:1fr}}
+/* Cambio de flujo pendiente en las bandejas (S-155). */
+.sdd-marca-cambio{margin-top:6px;width:max-content;padding:3px 9px;display:inline-flex;align-items:center;gap:6px;border:1px solid #f0d29b;border-radius:12px;background:#fdf6e9;color:#8a5a12;font-size:12px;font-weight:600}
+.sdd-marca-cambio svg{color:#c27c12}
+.sdd-seg-cambio{border-left-color:#007c99;background:#eef8fb;color:#24434f}

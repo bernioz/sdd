@@ -18,6 +18,9 @@ class PanelSerializer(serializers.Serializer):
     vencidos = serializers.IntegerField()
     por_aprobar = serializers.IntegerField(allow_null=True, help_text="null si no es aprobador ni administrador.")
     por_firmar = serializers.IntegerField(allow_null=True, help_text="null si no es firmante.")
+    cambios_flujo = serializers.IntegerField(
+        allow_null=True, help_text="Cambios de flujo que debo aceptar o rechazar (S-155); null si no es firmante."
+    )
     notificaciones_no_leidas = serializers.IntegerField()
     certificado_fea = AvisoCertificadoFEASerializer(
         allow_null=True, help_text="Estado del certificado FEA (HU-32). Solo Firmante FEA y administradores."
@@ -32,6 +35,7 @@ class PanelView(APIView):
         from apps.firmas.certificados import resumen_panel
         from apps.firmas.reglas import pendientes_de_firma
         from apps.flujos.aprobaciones import bandeja
+        from apps.flujos.cambios import por_resolver
         from apps.notificaciones.models import Notificacion
 
         usuario = request.user
@@ -43,6 +47,7 @@ class PanelView(APIView):
             "vencidos": visibles.filter(estado=Estado.VENCIDO).count(),
             "por_aprobar": bandeja(usuario).count() if (usuario.puede_aprobar or usuario.es_admin) else None,
             "por_firmar": pendientes_de_firma(usuario).count() if es_firmante else None,
+            "cambios_flujo": len(por_resolver(usuario)) if es_firmante else None,
             "notificaciones_no_leidas": Notificacion.objects.filter(usuario=usuario, leida=False).count(),
             "certificado_fea": resumen_panel(usuario),
         }

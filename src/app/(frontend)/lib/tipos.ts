@@ -77,7 +77,10 @@ export type DocumentoLista = {
   firmado: boolean; tipo_firma: TipoFirma; categoria: { id: number; nombre: string }; carpeta: { id: number; nombre: string }
   etiquetas: string[]; fecha_vencimiento: string | null; visibilidad: Visibilidad; en_papelera: boolean
 }
+/** Cambio de flujo pendiente (S-155): quién lo pidió y a quién se deriva. */
+export type CambioPendiente = { id: number; solicitante: UsuarioResumen; destino: UsuarioResumen | null; tipo_firma: TipoFirma; motivo: string; fecha: string }
 export type Seguimiento = DocumentoLista & {
+  cambio_flujo_pendiente: CambioPendiente | null
   progreso: { estado: Estado; etiqueta: string; situacion: 'completado' | 'actual' | 'pendiente' }[]
   firmante: UsuarioResumen | null; fecha_estado: string
   ultima_decision: { decision: string; decision_etiqueta: string; comentario: string; aprobador: UsuarioResumen; fecha: string } | null
@@ -94,6 +97,7 @@ export type DocumentoDetalle = DocumentoLista & {
   migas: Miga[]; mi_nivel_acceso: NivelAcceso; puede_editar: boolean; tiene_versiones_firmadas: boolean; numero_versiones: number
   fecha_estado: string; resumen_flujo: string; puede_decidir: boolean; puede_firmar: boolean; motivo_no_puede_firmar: string | null
   acciones_firma: { fes: AccionFirma; fea: AccionFirma }; solicitud_flujo_pendiente: number | null
+  cambio_flujo_pendiente: CambioPendiente | null; puede_solicitar_cambio_flujo: boolean
 }
 export type Actividad = { secuencia: number; fecha: string; actor: string; accion: string; datos: Record<string, unknown> }
 export type Aprobacion = { id: number; version: number; aprobador: UsuarioResumen; decision: string; decision_etiqueta: string; comentario: string; fecha: string }
@@ -102,10 +106,12 @@ export type Integridad = { version: number; sha256_registrado: string; sha256_ac
 export type Pendiente = {
   id: number; titulo: string; estado: string; autor: UsuarioResumen; categoria: string; carpeta: string; numero_version: number
   tipo_firma: string; aprobador: UsuarioResumen | null; fecha_envio: string; puede_decidir: boolean; motivo_bloqueo: string | null
+  cambio_flujo_pendiente: CambioPendiente | null
 }
 export type PorFirmar = {
   id: number; titulo: string; estado: string; autor: UsuarioResumen; categoria: string; carpeta: string; numero_version: number
   tipo_firma: TipoFirma; visibilidad: Visibilidad; fecha_envio: string
+  cambio_flujo_pendiente: CambioPendiente | null
 }
 export type ResumenFirma = { documento_id: number; titulo: string; version: number; nombre_archivo: string; tipo_firma: string; firmante: string | null }
 export type InicioFirma = { solicitud_id: string; correo: string; expira: string; intentos_permitidos: number; resumen: ResumenFirma }
@@ -135,7 +141,7 @@ export type Notificacion = {
 export type AvisoCertificado = { estado: string; destacado: boolean; proveedor: string | null; fecha_vencimiento: string | null; dias_restantes: number | null; mensaje: string }
 export type Panel = {
   por_vencer: number; dias_por_vencer: number; vencidos: number; por_aprobar: number | null; por_firmar: number | null
-  notificaciones_no_leidas: number; certificado_fea: AvisoCertificado | null
+  cambios_flujo: number | null; notificaciones_no_leidas: number; certificado_fea: AvisoCertificado | null
 }
 
 export type EventoAuditoria = {

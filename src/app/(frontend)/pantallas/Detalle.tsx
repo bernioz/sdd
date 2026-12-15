@@ -7,7 +7,7 @@ import type { Actividad, Aprobacion, Carpeta, DocumentoDetalle, Firma, Integrida
 import { BANDEJAS, esAdmin, useApp } from '../contexto'
 import { Alerta, Avatar, Button, Cargando, FileMark, Icon, Info, Modal, Status, useAccion, useCarga } from '../ui'
 import { rutaCarpeta } from './Documentos'
-import { ModalDecision } from './Decision'
+import { ModalDecision, ModalSolicitudFlujo } from './Decision'
 import { FirmaFEA, FirmaFES } from './Firmar'
 import { Etiquetas, SelectorFirmante } from './Subir'
 
@@ -102,7 +102,7 @@ function detalleActividad(a: Actividad) {
 function TabAprobaciones({ doc, onSolicitar }: { doc: DocumentoDetalle; onSolicitar: () => void }) {
   const ap = useCarga(() => api<Aprobacion[]>(`/documentos/${doc.id}/aprobaciones/`), [doc.id, doc.estado])
   return <div className="tab-body">
-    <div className="section-label"><h3>Decisiones de aprobación</h3>{doc.puede_editar && !doc.solicitud_flujo_pendiente && !doc.firmado && !doc.tiene_versiones_firmadas && <Button variant="secondary" icon="refresh" onClick={onSolicitar}>Solicitar cambio de flujo</Button>}</div>
+    <div className="section-label"><h3>Decisiones de aprobación</h3>{doc.puede_solicitar_cambio_flujo && !doc.solicitud_flujo_pendiente && !doc.tiene_versiones_firmadas && <Button variant="secondary" icon="refresh" onClick={onSolicitar}>Solicitar cambio de flujo</Button>}</div>
     {doc.solicitud_flujo_pendiente && <Alerta tipo="info">Hay una solicitud de cambio de flujo pendiente para este documento.</Alerta>}
     <p className="sdd-ayuda">Flujo actual: {doc.resumen_flujo} Si necesitas otro tipo de firma, solicita un cambio de flujo.</p>
     {ap.cargando ? <Cargando/> : ap.error ? <Alerta>{ap.error}</Alerta> : ap.datos?.length === 0 ? <p className="sdd-vacio">Sin decisiones registradas.</p> :
@@ -205,36 +205,6 @@ function ModalNuevaVersion({ doc, onClose, onListo }: { doc: DocumentoDetalle; o
   </Modal>
 }
 
-export function ModalSolicitudFlujo({ doc, onClose, onListo }: { doc: DocumentoDetalle; onClose: () => void; onListo: () => void }) {
-  const { usuario } = useApp()
-  const actual = doc.version_actual.flujo
-  const [requiere, setRequiere] = useState(actual.requiere_aprobacion)
-  const [tipo, setTipo] = useState<TipoFirma>(actual.tipo_firma)
-  const [aprobador, setAprobador] = useState(actual.aprobador ? String(actual.aprobador.id) : '')
-  const [firmante, setFirmante] = useState(actual.firmante ? String(actual.firmante.id) : '')
-  const [motivo, setMotivo] = useState('')
-  const aprobadores = useCarga(() => api<UsuarioResumen[]>('/aprobadores-disponibles/'), [])
-  const { ocupado, error, ejecutar } = useAccion()
-  const enviar = async (e: FormEvent) => {
-    e.preventDefault()
-    const ok = await ejecutar(() => api(`/documentos/${doc.id}/solicitudes-cambio-flujo/`, { json: {
-      requiere_aprobacion: requiere, tipo_firma: tipo, motivo,
-      aprobador: requiere && aprobador ? Number(aprobador) : null, firmante: tipo === 'FES' && firmante ? Number(firmante) : null,
-    } }))
-    if (ok) onListo()
-  }
-  return <Modal titulo="Solicitar cambio de flujo" subtitulo={`Flujo actual: ${doc.resumen_flujo}`} onClose={onClose} footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button type="submit" form="form-solicitud" icon="refresh" disabled={ocupado || !motivo.trim()}>Enviar solicitud</Button></>}>
-    <form id="form-solicitud" onSubmit={enviar} className="sdd-form">
-      <Alerta>{error}</Alerta>
-      {APROBACION_VISIBLE && <label className="sdd-check"><input type="checkbox" checked={requiere} onChange={e => setRequiere(e.target.checked)}/>Requiere aprobación</label>}
-      {APROBACION_VISIBLE && requiere && <label className="sdd-campo"><span>Aprobador</span><select value={aprobador} onChange={e => setAprobador(e.target.value)} required><option value="">Elige un aprobador</option>{aprobadores.datos?.filter(a => a.id !== usuario.id).map(a => <option key={a.id} value={a.id}>{a.nombre_completo}</option>)}</select></label>}
-      <label className="sdd-campo"><span>Tipo de firma</span><select value={tipo} onChange={e => setTipo(e.target.value as TipoFirma)}>{(['SIN_FIRMA', 'FES', 'FEA'] as TipoFirma[]).map(t => <option key={t} value={t}>{TIPOS_FIRMA[t]}</option>)}</select></label>
-      {tipo === 'FES' && <label className="sdd-campo"><span>Firmante</span><SelectorFirmante valor={firmante} onChange={setFirmante} excluir={usuario.id}/></label>}
-      <label className="sdd-campo"><span>Motivo *</span><textarea value={motivo} onChange={e => setMotivo(e.target.value)} required placeholder="Explica por qué este documento necesita otro flujo"/></label>
-      <small className="sdd-ayuda">La resuelve un administrador. Si se acepta, el flujo del documento se reinicia.</small>
-    </form>
-  </Modal>
-}
 
 export function Detalle() {
   const { ruta, ir, avisar, refrescarPanel, usuario } = useApp()
@@ -276,6 +246,10 @@ export function Detalle() {
       </div>
     </div>
     {(accionDoc.error || (d.acciones_firma.fes.visible && !d.acciones_firma.fes.habilitado && d.version_actual.flujo.firmante?.id === usuario.id)) && <div className="sdd-franja"><Alerta onClose={() => accionDoc.setError('')}>{accionDoc.error || d.acciones_firma.fes.motivo}</Alerta></div>}
+    {d.cambio_flujo_pendiente && <div className="sdd-franja"><Alerta tipo="aviso">
+      <strong>Cambio de flujo solicitado</strong> por {d.cambio_flujo_pendiente.solicitante.nombre_completo}: se deriva a {d.cambio_flujo_pendiente.destino?.nombre_completo ?? 'un administrador'} ({TIPOS_FIRMA_CORTO[d.cambio_flujo_pendiente.tipo_firma]}). «{d.cambio_flujo_pendiente.motivo}»
+      {d.cambio_flujo_pendiente.destino?.id === usuario.id ? <> <button className="sdd-enlace" onClick={() => ir('solicitudes')}>Aceptar o rechazar</button></> : ' Hasta que se resuelva, no se puede aprobar ni firmar.'}
+    </Alerta></div>}
     <div className="detail-content">
       <VistaPrevia doc={d}/>
       <aside className="inspector">
@@ -291,6 +265,7 @@ export function Detalle() {
     {modal === 'editar' && <ModalEditar doc={d} onClose={() => setModal(null)} onListo={n => actualizar(n, 'Información actualizada.')}/>}
     {modal === 'version' && <ModalNuevaVersion doc={d} onClose={() => setModal(null)} onListo={n => actualizar(n, 'Nueva versión subida.')}/>}
     {modal === 'decision' && <ModalDecision documentoId={d.id} titulo={d.titulo} tipoFirma={d.version_actual.flujo.tipo_firma} onClose={() => setModal(null)}
+      onCambioSolicitado={() => { setModal(null); avisar('Cambio de flujo solicitado.'); doc.recargar(); refrescarPanel() }}
       onListo={(n, firmar) => {
         actualizar(n, n.estado === 'POR_FIRMAR' ? 'Documento aprobado: quedó listo para tu firma.' : 'Decisión registrada.')
         if (firmar && n.estado === 'POR_FIRMAR') setModal(n.version_actual.flujo.tipo_firma === 'FEA' ? 'fea' : 'fes')

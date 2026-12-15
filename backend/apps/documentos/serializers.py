@@ -126,8 +126,19 @@ class SeguimientoSerializer(DocumentoListaSerializer):
     )
 
     class Meta(DocumentoListaSerializer.Meta):
-        fields = DocumentoListaSerializer.Meta.fields + ["progreso", "firmante", "fecha_estado", "ultima_decision"]
+        fields = DocumentoListaSerializer.Meta.fields + [
+            "progreso", "firmante", "fecha_estado", "ultima_decision", "cambio_flujo_pendiente",
+        ]
         read_only_fields = fields
+
+    cambio_flujo_pendiente = serializers.SerializerMethodField(
+        help_text="Cambio de flujo pendiente (S-155): quién lo pidió, a quién se deriva y el motivo; o null."
+    )
+
+    def get_cambio_flujo_pendiente(self, obj) -> dict | None:
+        from apps.flujos.cambios import resumen_pendiente
+
+        return resumen_pendiente(obj)
 
     def get_progreso(self, obj) -> list[dict]:
         return PasoSerializer(progreso(obj), many=True).data
@@ -168,12 +179,17 @@ class DocumentoDetalleSerializer(DocumentoListaSerializer):
         help_text="Botones «Firmar con FES» y «Firmar con FEA»: visible, habilitado, codigo y motivo."
     )
     solicitud_flujo_pendiente = serializers.SerializerMethodField()
+    cambio_flujo_pendiente = serializers.SerializerMethodField(
+        help_text="Cambio de flujo pendiente (S-155): quién lo pidió, a quién se deriva y el motivo; o null."
+    )
+    puede_solicitar_cambio_flujo = serializers.SerializerMethodField()
 
     class Meta(DocumentoListaSerializer.Meta):
         fields = [f for f in DocumentoListaSerializer.Meta.fields if f != "resaltado"] + [
             "version_actual", "progreso", "migas", "mi_nivel_acceso", "puede_editar",
             "tiene_versiones_firmadas", "numero_versiones", "fecha_estado", "resumen_flujo",
             "puede_decidir", "puede_firmar", "motivo_no_puede_firmar", "acciones_firma", "solicitud_flujo_pendiente",
+            "cambio_flujo_pendiente", "puede_solicitar_cambio_flujo",
         ]
         read_only_fields = fields
 
@@ -230,6 +246,20 @@ class DocumentoDetalleSerializer(DocumentoListaSerializer):
     def get_motivo_no_puede_firmar(self, obj) -> str | None:
         visibles = [a for a in self._acciones(obj).values() if a["visible"]]
         return visibles[0]["motivo"] if visibles else None
+
+    def get_cambio_flujo_pendiente(self, obj) -> dict | None:
+        from apps.flujos.cambios import resumen_pendiente
+
+        return resumen_pendiente(obj)
+
+    def get_puede_solicitar_cambio_flujo(self, obj) -> bool:
+        """S-155: el autor (o un administrador) y quien lo revisa o firma ahora."""
+        from apps.flujos.cambios import es_revisor_actual
+
+        request = self.context.get("request")
+        if request is None or obj.en_papelera or obj.estado == "FIRMADO":
+            return False
+        return self.get_puede_editar(obj) or es_revisor_actual(request.user, obj)
 
     def get_solicitud_flujo_pendiente(self, obj) -> int | None:
         return obj.solicitudes_flujo.filter(estado="PENDIENTE").values_list("pk", flat=True).first()

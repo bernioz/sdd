@@ -77,7 +77,8 @@ def test_crear_solicitud(subir, editor, cliente, admin, notificaciones):
     d.refresh_from_db()
     assert d.estado == E.VIGENTE  # no cambia nada hasta que se acepte
     avisados = next(n[1] for n in notificaciones if n[0] == eventos.SOLICITUD_CAMBIO_FLUJO)
-    assert admin.pk in avisados and editor.pk not in avisados
+    # S-155: se avisa a quien se deriva el documento (el firmante propuesto), no a los administradores.
+    assert avisados == {Usuario.objects.get(email="firmante@ejemplo.cl").pk}
     assert EventoAuditoria.objects.filter(accion=acciones.SOLICITUD_FLUJO_CREADA, actor=editor).exists()
     assert cliente(editor).get(f"/api/v1/documentos/{d.pk}/").data["solicitud_flujo_pendiente"] == s["id"]
 
@@ -138,11 +139,18 @@ def test_fea_sin_designado_no_se_puede_proponer(subir, editor, cliente):
     assert r.status_code == 400 and r.data["codigo"] == "sin_firmante_fea"
 
 
-def test_no_se_reasigna_firmante_por_cambio_de_flujo(subir, editor, cliente, crear_usuario):
+def test_se_puede_derivar_a_otro_firmante(subir, editor, cliente, crear_usuario):
+    """S-155: el cambio de flujo puede reasignar el firmante; lo resuelve la persona a quien se deriva."""
     otro = crear_usuario(rol="FIRMANTE_FES")
     d = subir("fes")
     r = _solicitar(cliente(editor), d, requiere_aprobacion=False, firmante=otro.pk)
-    assert r.status_code == 400 and r.data["codigo"] == "reasignacion_no_disponible"
+    assert r.status_code == 201, r.data
+    sid = r.data["solicitud"]["id"]
+    actual = Usuario.objects.get(email="firmante@ejemplo.cl")
+    assert cliente(actual).post(f"{URL}{sid}/aceptar/", {}, format="json").status_code == 403
+    assert cliente(otro).post(f"{URL}{sid}/aceptar/", {}, format="json").status_code == 200
+    d.refresh_from_db()
+    assert d.estado == E.EN_REVISION and d.version_actual.firmante == d.version_actual.aprobador == otro
 
 
 # -------------------------------------------------------------- resolución --
@@ -234,13 +242,13 @@ def test_version_nueva_invalida_la_solicitud(subir, editor, cliente, admin, ctx_
     assert r.status_code == 409 and r.data["codigo"] == "version_cambiada"
 
 
-def test_firmado_mientras_estaba_pendiente(subir, firmar, editor, cliente, admin):
+def test_no_se_firma_mientras_hay_un_cambio_pendiente(subir, firmar, editor, cliente):
+    """S-155: el documento sigue en la bandeja del firmante, pero no se firma hasta resolver el cambio."""
     d = subir("fes")
-    sid = _solicitar(cliente(editor), d, tipo_firma=TipoFirma.SIN_FIRMA).data["solicitud"]["id"]
-    firmar(d)
-    r = cliente(admin).post(f"{URL}{sid}/aceptar/", {}, format="json")
-    assert r.status_code == 409 and r.data["codigo"] == "documento_firmado"
-    assert SolicitudCambioFlujo.objects.get(pk=sid).estado == EstadoSolicitud.PENDIENTE
+    _solicitar(cliente(editor), d, tipo_firma=TipoFirma.SIN_FIRMA)
+    with pytest.raises(Exception) as exc:
+        firmar(d)
+    assert getattr(exc.value, "codigo", "") == "solicitud_flujo_pendiente"
 
 
 def test_cambio_de_flujo_sin_pasar_por_solicitud_no_es_posible(subir, ctx_admin):
@@ -262,3 +270,73 @@ def test_visibilidad_de_solicitudes(subir, editor, cliente, admin, aprobador, cr
     assert [s["documento"]["id"] for s in vistas] == [con_aprobacion.pk] and vistas[0]["puede_resolver"] is True
     assert cliente(crear_usuario()).get(URL).data["results"] == []
     assert len(cliente(admin).get(URL, {"estado": "PENDIENTE", "documento": libre.pk}).data["results"]) == 1
+
+
+# ------------------------------------------------- desde la revisión (S-155) --
+def _decidir(c, documento, decision="aprobar", comentario=""):
+    return c.post(f"/api/v1/documentos/{documento.pk}/decision/", {"decision": decision, "comentario": comentario},
+                  format="json")
+
+
+def test_quien_revisa_deriva_a_fea_y_decide_el_firmante_fea(subir, cliente, firmante, firmante_fea, notificaciones):
+    d = subir("fes", aprobar=False)  # En revisión, esperando al firmante FES
+    c = cliente(firmante)
+    assert c.get(f"/api/v1/documentos/{d.pk}/").data["puede_solicitar_cambio_flujo"] is True
+    r = _solicitar(c, d, tipo_firma=TipoFirma.FEA, motivo="Este contrato exige firma avanzada.")
+    assert r.status_code == 201, r.data
+    sid = r.data["solicitud"]["id"]
+    avisados = next(n[1] for n in notificaciones if n[0] == eventos.SOLICITUD_CAMBIO_FLUJO)
+    assert avisados == {firmante_fea.pk}
+
+    # Sigue en su bandeja, marcado, pero no puede decidir hasta que se resuelva.
+    fila = next(x for x in c.get("/api/v1/aprobaciones/pendientes/").data["results"] if x["id"] == d.pk)
+    assert fila["puede_decidir"] is False and fila["cambio_flujo_pendiente"]["destino"]["id"] == firmante_fea.pk
+    r = _decidir(c, d)
+    assert r.status_code in (403, 409) and r.data["codigo"] == "solicitud_flujo_pendiente"
+
+    # Quien lo pidió no lo resuelve; lo resuelve el Firmante FEA, que lo ve en sus pendientes.
+    assert cliente(firmante).post(f"{URL}{sid}/aceptar/", {}, format="json").status_code == 403
+    c_fea = cliente(firmante_fea)
+    assert c_fea.get("/api/v1/panel/").data["cambios_flujo"] == 1
+    assert [s["id"] for s in c_fea.get(URL).data["results"]] == [sid]
+    r = c_fea.post(f"{URL}{sid}/aceptar/", {"comentario": "Corresponde."}, format="json")
+    assert r.status_code == 200, r.data
+    d.refresh_from_db()
+    v = d.version_actual
+    assert d.estado == E.EN_REVISION and v.tipo_firma == TipoFirma.FEA and v.firmante == v.aprobador == firmante_fea
+
+
+def test_rechazado_el_cambio_quien_revisa_sigue_decidiendo(subir, cliente, firmante, firmante_fea):
+    d = subir("fes", aprobar=False)
+    sid = _solicitar(cliente(firmante), d, tipo_firma=TipoFirma.FEA).data["solicitud"]["id"]
+    assert cliente(firmante_fea).post(f"{URL}{sid}/rechazar/", {"comentario": "No aplica."}, format="json").status_code == 200
+    assert _decidir(cliente(firmante), d).status_code == 200
+
+
+def test_desde_la_revision_no_se_quita_la_firma(subir, cliente, firmante):
+    d = subir("fes", aprobar=False)
+    r = _solicitar(cliente(firmante), d, tipo_firma=TipoFirma.SIN_FIRMA)
+    assert r.status_code == 400 and r.data["codigo"] == "revision_requiere_firma"
+
+
+def test_si_se_deriva_a_si_mismo_se_aplica_de_inmediato(subir, cliente, firmante_fea, carpeta, dar_permiso):
+    d = subir("fes", firmante=firmante_fea, aprobar=False)  # el Firmante FEA también firma FES
+    r = _solicitar(cliente(firmante_fea), d, tipo_firma=TipoFirma.FEA, motivo="Debe ir con FEA.")
+    assert r.status_code == 201 and r.data["solicitud"]["estado"] == EstadoSolicitud.ACEPTADA
+    d.refresh_from_db()
+    assert d.version_actual.tipo_firma == TipoFirma.FEA and d.estado == E.EN_REVISION
+
+
+def test_solo_el_autor_o_quien_revisa_pueden_pedirlo(subir, cliente, crear_usuario):
+    d = subir("fes", aprobar=False)
+    otro = crear_usuario(rol="FIRMANTE_FES")  # ve lo público, pero no tiene el documento
+    r = _solicitar(cliente(otro), d, tipo_firma=TipoFirma.FEA)
+    assert r.status_code == 403
+
+
+def test_el_destino_puede_leer_un_restringido_mientras_decide(subir, cliente, firmante, crear_usuario):
+    otro = crear_usuario(rol="FIRMANTE_FES")
+    d = subir("fes", aprobar=False, visibilidad="RESTRINGIDO")
+    assert cliente(otro).get(f"/api/v1/documentos/{d.pk}/").status_code == 404
+    _solicitar(cliente(firmante), d, firmante=otro.pk, motivo="Lo firma el jefe del área.")
+    assert cliente(otro).get(f"/api/v1/documentos/{d.pk}/").status_code == 200

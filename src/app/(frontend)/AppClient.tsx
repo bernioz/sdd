@@ -152,10 +152,11 @@ function BarraSuperior({ onPassword }: { onPassword: () => void }) {
   const porRevisarYFirmar = (panel?.por_aprobar ?? 0) + (panel?.por_firmar ?? 0)
   const pendientes: Opcion[] = [
     ...(firmante ? [{ etiqueta: 'Por revisar y firmar', icono: 'shield' as IconName, accion: () => ir('por-firmar'), contador: porRevisarYFirmar, activa: s === 'por-firmar' || s === 'aprobaciones' }] : []),
-    // Los usuarios (perfil Usuario) no ven «Cambios de flujo»: siguen sus documentos en «Seguimiento» (S-149).
-    ...(usuario.rol !== 'USUARIO' ? [{ etiqueta: 'Cambios de flujo', icono: 'refresh' as IconName, accion: () => ir('solicitudes'), activa: s === 'solicitudes' }] : []),
+    // «Cambios de flujo»: solo los firmantes, que aceptan o rechazan lo que les derivan (S-155). Los usuarios lo
+    // siguen en «Seguimiento» (S-149) y el administrador no interviene en el flujo.
+    ...(firmante ? [{ etiqueta: 'Cambios de flujo', icono: 'refresh' as IconName, accion: () => ir('solicitudes'), contador: panel?.cambios_flujo, activa: s === 'solicitudes' }] : []),
   ]
-  const totalPendientes = firmante ? porRevisarYFirmar : 0
+  const totalPendientes = firmante ? porRevisarYFirmar + (panel?.cambios_flujo ?? 0) : 0
   const documentos: Opcion[] = [
     { etiqueta: 'Explorar y buscar', icono: 'folder', accion: () => ir('documentos'), activa: ['documentos', 'papelera', 'detalle'].includes(s) && ruta.seccion !== 'nueva-carpeta' },
     { etiqueta: 'Subir archivo', icono: 'upload', accion: () => ir('subir'), activa: s === 'subir', separar: true },
@@ -206,7 +207,7 @@ function Pantalla({ ruta }: { ruta: Ruta }) {
     case 'aprobaciones': return <PorFirmarPantalla key="revisar"/>
     case 'por-firmar': return <PorFirmarPantalla key={ruta.seccion ?? 'por-firmar'}/>
     case 'seguimiento': return <Seguimiento/>
-    case 'solicitudes': return usuario.rol === 'USUARIO' ? <Seguimiento/> : <Solicitudes/>
+    case 'solicitudes': return esFirmante(usuario) ? <Solicitudes/> : esAdmin(usuario) ? <Administracion key="solicitudes"/> : <Seguimiento/>
     case 'actividad': return <Administracion key="actividad"/>
     case 'administracion': return <Administracion key={ruta.seccion ?? ''}/>
     case 'directorio': return <Directorio/>

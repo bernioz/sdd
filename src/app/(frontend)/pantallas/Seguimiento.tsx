@@ -51,7 +51,10 @@ export function Seguimiento() {
             </div>
           </div>
           <div className="tracker-steps sdd-seg-pasos">{d.progreso.map((p, i) => <div className={`${p.situacion === 'completado' ? 'done' : ''} ${p.situacion === 'actual' ? 'current' : ''}`} key={`${p.estado}-${i}`}><i>{p.situacion === 'completado' ? <Icon name="check" size={10}/> : i + 1}</i><span>{p.etiqueta}</span></div>)}</div>
-          <p className="sdd-seg-situacion">{situacion(d)}</p>
+          <p className="sdd-seg-situacion">{d.cambio_flujo_pendiente
+            ? `${d.cambio_flujo_pendiente.solicitante.nombre_completo} pidió derivarlo a ${d.cambio_flujo_pendiente.destino?.nombre_completo ?? 'otra persona'}. Espera su respuesta.`
+            : situacion(d)}</p>
+          {d.cambio_flujo_pendiente && <blockquote className="sdd-seg-comentario sdd-seg-cambio">Motivo del cambio de flujo: «{d.cambio_flujo_pendiente.motivo}»</blockquote>}
           {d.ultima_decision && d.ultima_decision.comentario && (d.estado === 'RECHAZADO' || d.estado === 'CAMBIOS_SOLICITADOS') &&
             <blockquote className="sdd-seg-comentario"><strong>{d.ultima_decision.aprobador.nombre_completo}</strong> · {fechaHora(d.ultima_decision.fecha)}<br/>«{d.ultima_decision.comentario}»</blockquote>}
         </article>)}

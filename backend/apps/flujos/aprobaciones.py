@@ -24,6 +24,8 @@ NO_EN_REVISION = "no_en_revision"
 SIN_PERMISO_APROBADOR = "requiere_aprobador"
 NO_ES_APROBADOR_ASIGNADO = "no_es_aprobador_asignado"
 SEPARACION_FUNCIONES = "separacion_de_funciones"
+SOLICITUD_FLUJO_PENDIENTE = "solicitud_flujo_pendiente"
+MENSAJE_SOLICITUD_PENDIENTE = "Hay un cambio de flujo pendiente: espera a que se acepte o rechace."
 
 
 def bloqueo_para_decidir(usuario, documento):
@@ -41,6 +43,10 @@ def bloqueo_para_decidir(usuario, documento):
             "No puedes aprobar un documento del que eres autor (separación de funciones). "
             "Solicita un cambio de flujo para reasignar el aprobador."
         )
+    from .cambios import hay_solicitud_pendiente
+
+    if hay_solicitud_pendiente(documento):  # S-155: sigue en la bandeja, pero no se decide hasta resolverlo
+        return SOLICITUD_FLUJO_PENDIENTE, MENSAJE_SOLICITUD_PENDIENTE
     return None
 
 

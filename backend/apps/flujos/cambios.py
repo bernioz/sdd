@@ -1,10 +1,13 @@
 """
 Solicitudes de cambio de flujo (CU-07, HU-18, HU-19, RN-03).
 
-Un usuario con Edición en la carpeta SOLICITA el cambio, con motivo
-obligatorio. Lo RESUELVE un administrador o el aprobador asignado al
-documento. Si se acepta, el nuevo flujo reemplaza al de la versión actual y el
-flujo se reinicia desde Borrador (supuesto S-60).
+Lo SOLICITA, con motivo obligatorio, el autor del documento o quien lo está
+revisando o firmando (S-155: desde «Por revisar y firmar», para derivarlo a otro
+tipo de firma u otra persona). Lo RESUELVE la persona a quien se deriva (el
+firmante propuesto; si la propuesta no cambia de firmante, quien revisa hoy).
+Si quien pide es esa misma persona, se aplica de inmediato. Si se acepta, el
+nuevo flujo reemplaza al de la versión actual y el flujo se reinicia desde
+Borrador (supuesto S-60).
 """
 
 from django.conf import settings
@@ -44,37 +47,105 @@ def _admins_activos():
     return list(get_user_model().objects.filter(rol="ADMIN", is_active=True))
 
 
+ESTADOS_EN_REVISION_O_FIRMA = frozenset({Estado.EN_REVISION, Estado.APROBADO, Estado.POR_FIRMAR})
+
+
+def revisor_actual(version):
+    """Quien tiene hoy el documento: el aprobador si hay aprobación (S-148: es el firmante), si no el firmante."""
+    if version is None:
+        return None
+    if version.requiere_aprobacion and version.aprobador_id:
+        return version.aprobador
+    return version.firmante
+
+
+def es_revisor_actual(usuario, documento):
+    """El documento espera la revisión o la firma de `usuario` (S-155)."""
+    if documento.estado not in ESTADOS_EN_REVISION_O_FIRMA or documento.en_papelera:
+        return False
+    version = documento.version_actual
+    return getattr(usuario, "pk", None) in {
+        version.aprobador_id if version.requiere_aprobacion else None, version.firmante_id,
+    } - {None}
+
+
+def destino_de(solicitud):
+    """Persona a quien se deriva el documento y que resuelve la solicitud (S-155)."""
+    return solicitud.firmante or revisor_actual(solicitud.documento.version_actual)
+
+
+def hay_solicitud_pendiente(documento):
+    return documento.solicitudes_flujo.filter(estado=EstadoSolicitud.PENDIENTE).exists()
+
+
+def por_resolver(usuario):
+    """Solicitudes pendientes que debe aceptar o rechazar `usuario` (S-155)."""
+    pendientes = SolicitudCambioFlujo.objects.filter(estado=EstadoSolicitud.PENDIENTE).select_related(
+        "firmante", "documento__version_actual"
+    ).filter(Q(firmante=usuario) | Q(firmante__isnull=True, documento__version_actual__firmante=usuario)
+             | Q(firmante__isnull=True, documento__version_actual__aprobador=usuario))
+    return [s for s in pendientes if (d := destino_de(s)) is not None and d.pk == usuario.pk]
+
+
+def _persona(u):
+    return {"id": u.pk, "email": u.email, "nombre_completo": u.nombre_completo} if u else None
+
+
+def resumen_pendiente(documento):
+    """Cambio de flujo pendiente del documento para mostrarlo en bandejas y seguimiento (S-155), o None."""
+    solicitud = (
+        documento.solicitudes_flujo.filter(estado=EstadoSolicitud.PENDIENTE)
+        .select_related("solicitante", "firmante", "documento__version_actual").first()
+    )
+    if solicitud is None:
+        return None
+    return {
+        "id": solicitud.pk,
+        "solicitante": _persona(solicitud.solicitante),
+        "destino": _persona(destino_de(solicitud)),
+        "tipo_firma": solicitud.tipo_firma,
+        "motivo": solicitud.motivo,
+        "fecha": solicitud.fecha_creacion,
+    }
+
+
 def solicitudes_visibles(usuario):
     qs = SolicitudCambioFlujo.objects.select_related(
         "documento", "documento__version_actual", "solicitante", "aprobador", "resuelta_por"
     )
     if usuario.es_admin:
         return qs
-    filtro = Q(solicitante=usuario)
-    if usuario.puede_aprobar:
-        filtro |= Q(documento__version_actual__aprobador=usuario)
-    # Un documento restringido no aparece ni se insinúa para quien no participa en él.
-    return qs.filter(filtro).filter(q_visibilidad(usuario, "documento__"))
+    filtro = (
+        Q(solicitante=usuario)
+        | Q(documento__version_actual__aprobador=usuario, documento__version_actual__requiere_aprobacion=True)
+        | Q(documento__version_actual__firmante=usuario)
+    )
+    # Un documento restringido no aparece ni se insinúa para quien no participa en él, salvo
+    # para la persona a quien se le deriva (S-155), que debe poder decidir.
+    return qs.filter((filtro & q_visibilidad(usuario, "documento__")) | Q(firmante=usuario))
 
 
 def _firmante_propuesto(documento, version, tipo_firma, firmante):
     """
-    FES: si el flujo ya era FES se conserva el firmante (cambiarlo sería una
-    reasignación, aún no disponible); si no, se elige. FEA: el designado.
+    FES: se elige el firmante (S-155: se puede derivar a otra persona); si no se
+    indica y el flujo ya era FES, se conserva. FEA: el designado.
     """
     from apps.firmas.reglas import resolver_firmante
 
-    if tipo_firma == TipoFirma.FES and version.tipo_firma == TipoFirma.FES:
-        if firmante is not None and firmante.pk != version.firmante_id:
-            raise ErrorNegocio(
-                "La reasignación de firmante aún no está disponible.", codigo="reasignacion_no_disponible"
-            )
+    if tipo_firma == TipoFirma.FES and version.tipo_firma == TipoFirma.FES and firmante is None:
         firmante = version.firmante
     return resolver_firmante(tipo_firma, firmante, autor=documento.autor, creador=version.creada_por)
 
 
 def crear_solicitud(ctx, documento, *, requiere_aprobacion, tipo_firma, motivo, aprobador=None, firmante=None):
-    exigir_acceso(ctx.actor, documento, NivelAcceso.EDICION)
+    revisor = es_revisor_actual(ctx.actor, documento)
+    exigir_acceso(ctx.actor, documento, NivelAcceso.LECTURA if revisor else NivelAcceso.EDICION)
+    if revisor and not ctx.actor.es_admin and documento.autor_id != ctx.actor.pk and tipo_firma == TipoFirma.SIN_FIRMA:
+        raise ErrorNegocio(  # S-155: desde la revisión se deriva, no se quita la firma
+            "Desde la revisión solo puedes derivar el documento a otro tipo de firma u otra persona. "
+            "Si no corresponde firmarlo, recházalo.",
+            codigo="revision_requiere_firma",
+        )
     motivo = (motivo or "").strip()
     if not motivo:
         raise ErrorNegocio("El motivo es obligatorio.", codigo="motivo_requerido")  # CU-07 A1
@@ -118,10 +189,15 @@ def crear_solicitud(ctx, documento, *, requiere_aprobacion, tipo_firma, motivo, 
             ctx, acciones.SOLICITUD_FLUJO_CREADA, doc,
             {"solicitud_id": solicitud.pk, "motivo": motivo, "flujo_actual": actual, "flujo_propuesto": propuesta},
         )
-        eventos.notificar(  # CU-07 paso 3: se notifica a los administradores (y al aprobador asignado)
-            eventos.SOLICITUD_CAMBIO_FLUJO, _admins_activos() + [version.aprobador], documento=doc,
-            datos={"solicitud_id": solicitud.pk},
-        )
+        destino = destino_de(solicitud)
+        if destino is None or destino.pk != ctx.actor.pk:
+            eventos.notificar(  # S-155: se avisa a quien debe decidir (sin destino, a los administradores)
+                eventos.SOLICITUD_CAMBIO_FLUJO, [destino] if destino else _admins_activos(), documento=doc,
+                datos={"solicitud_id": solicitud.pk},
+            )
+    if destino is not None and destino.pk == ctx.actor.pk:
+        # Quien pide el cambio es la misma persona a quien se deriva: se aplica de inmediato.
+        solicitud, _ = aceptar_solicitud(ctx, solicitud, "Aplicado de inmediato: lo pidió la persona a quien se deriva.")
     return solicitud, advertencias_regla(tipo_firma)
 
 
@@ -129,10 +205,12 @@ def bloqueo_para_resolver(usuario, solicitud):
     """None si `usuario` puede resolver; si no, (código, mensaje)."""
     if not usuario.is_active:
         return "sin_permiso", "Usuario inactivo."
-    asignado = solicitud.documento.version_actual.aprobador_id == usuario.pk and usuario.puede_aprobar
-    if not (usuario.es_admin or asignado):
-        return "sin_permiso", "Solo un administrador o el aprobador del documento puede resolver la solicitud."
-    if settings.SEPARACION_FUNCIONES and usuario.pk == solicitud.solicitante_id:
+    destino = destino_de(solicitud)
+    es_destino = destino is not None and destino.pk == usuario.pk
+    if not (usuario.es_admin or es_destino):
+        nombre = destino.nombre_completo if destino else "un administrador"
+        return "sin_permiso", f"Solo {nombre}, a quien se deriva el documento, puede aceptar o rechazar el cambio."
+    if settings.SEPARACION_FUNCIONES and usuario.pk == solicitud.solicitante_id and not es_destino:
         return "separacion_de_funciones", "No puedes resolver una solicitud que creaste tú."
     return None
 

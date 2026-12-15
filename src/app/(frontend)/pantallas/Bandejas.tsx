@@ -3,13 +3,19 @@
 import { useState } from 'react'
 import { api } from '../lib/api'
 import { fechaHora, haceCuanto, TIPOS_FIRMA, TIPOS_FIRMA_CORTO } from '../lib/textos'
-import type { Paginado, Pendiente, PorFirmar, Solicitud, TipoFirma } from '../lib/tipos'
+import type { CambioPendiente, Paginado, Pendiente, PorFirmar, Solicitud, TipoFirma } from '../lib/tipos'
 import { useApp } from '../contexto'
 import { Alerta, Avatar, Button, Cargando, EmptyState, FileMark, Icon, Modal, PageTitle, Paginacion, Status, useAccion, useCarga } from '../ui'
 import { ModalDecision } from './Decision'
 import { FirmaFEA, FirmaFES } from './Firmar'
 
 const POR_PAGINA = 20
+
+/** Marca de un documento con cambio de flujo pendiente en la bandeja (S-155). */
+function MarcaCambio({ c }: { c: CambioPendiente | null }) {
+  if (!c) return null
+  return <span className="sdd-marca-cambio" title={`«${c.motivo}»`}><Icon name="refresh" size={13}/>Cambio de flujo: espera a {c.destino?.nombre_completo ?? 'un administrador'}</span>
+}
 
 type Pestana = 'revisar' | 'firmar'
 
@@ -48,14 +54,14 @@ export function PorFirmarPantalla() {
       {revisar.cargando ? <Cargando/> : revisar.error ? <Alerta>{revisar.error}</Alerta> : revisar.datos?.results.length === 0 ? <EmptyState icon="check" title="No tienes documentos por revisar" text="Cuando suban un documento que debas firmar, primero aparecerá aquí para que lo revises."/> :
         revisar.datos?.results.map(item => <div className="signing-row" key={item.id}>
           <FileMark type="PDF" color="red"/>
-          <div className="signing-document"><strong>{item.titulo}</strong><small>{item.autor.nombre_completo} · {item.carpeta} · {item.categoria}</small></div>
+          <div className="signing-document"><strong>{item.titulo}</strong><small>{item.autor.nombre_completo} · {item.carpeta} · {item.categoria}</small><MarcaCambio c={item.cambio_flujo_pendiente}/></div>
           <div className="signing-meta">
             {item.tipo_firma !== 'SIN_FIRMA' && <span className={`signing-tipo ${item.tipo_firma.toLowerCase()}`}>{TIPOS_FIRMA_CORTO[item.tipo_firma as TipoFirma] ?? item.tipo_firma}</span>}
             <span><Icon name="clock" size={14}/>{haceCuanto(item.fecha_envio)}</span>
             <span><Icon name="file" size={14}/>Versión {item.numero_version}</span>
           </div>
           <div className="signing-actions"><Button variant="secondary" icon="eye" onClick={() => abrirDocumento(item.id)}>Ver</Button>
-            {item.puede_decidir ? <Button icon="check" onClick={() => setDecidiendo(item)}>Revisar</Button> : <small className="sdd-ayuda" title={item.motivo_bloqueo ?? ''}>{item.motivo_bloqueo}</small>}</div>
+            {item.puede_decidir ? <Button icon="check" onClick={() => setDecidiendo(item)}>Revisar</Button> : !item.cambio_flujo_pendiente && <small className="sdd-ayuda" title={item.motivo_bloqueo ?? ''}>{item.motivo_bloqueo}</small>}</div>
         </div>)}
       <Paginacion pagina={pagina} total={nRevisar ?? 0} porPagina={POR_PAGINA} onCambio={setPagina}/>
     </section> : <section className="panel signing-list">
@@ -64,17 +70,18 @@ export function PorFirmarPantalla() {
       {firmar.cargando ? <Cargando/> : firmar.error ? <Alerta>{firmar.error}</Alerta> : firmar.datos?.results.length === 0 ? <EmptyState icon="shield" title="No tienes documentos por firmar" text="Los documentos que apruebes aparecerán aquí para firmarlos."/> :
         firmar.datos?.results.map(item => <div className="signing-row" key={item.id}>
           <FileMark type="PDF" color="red"/>
-          <div className="signing-document"><strong>{item.titulo}{item.visibilidad === 'RESTRINGIDO' && <em className="sdd-restringido">Restringido</em>}</strong><small>{item.autor.nombre_completo} · {item.carpeta} · {item.categoria}</small></div>
+          <div className="signing-document"><strong>{item.titulo}{item.visibilidad === 'RESTRINGIDO' && <em className="sdd-restringido">Restringido</em>}</strong><small>{item.autor.nombre_completo} · {item.carpeta} · {item.categoria}</small><MarcaCambio c={item.cambio_flujo_pendiente}/></div>
           <div className="signing-meta">
             <span className={`signing-tipo ${item.tipo_firma.toLowerCase()}`}>{TIPOS_FIRMA_CORTO[item.tipo_firma]}</span>
             <span><Icon name="clock" size={14}/>{haceCuanto(item.fecha_envio)}</span>
             <span><Icon name="file" size={14}/>Versión {item.numero_version}</span>
           </div>
-          <div className="signing-actions"><Button variant="secondary" icon="eye" onClick={() => abrirDocumento(item.id)}>Ver</Button><Button icon="shield" onClick={() => setFirmando(item)}>Firmar con {item.tipo_firma}</Button></div>
+          <div className="signing-actions"><Button variant="secondary" icon="eye" onClick={() => abrirDocumento(item.id)}>Ver</Button>{!item.cambio_flujo_pendiente && <Button icon="shield" onClick={() => setFirmando(item)}>Firmar con {item.tipo_firma}</Button>}</div>
         </div>)}
       <Paginacion pagina={pagina} total={nFirmar ?? 0} porPagina={POR_PAGINA} onCambio={setPagina}/>
     </section>}
     {decidiendo && <ModalDecision documentoId={decidiendo.id} titulo={decidiendo.titulo} tipoFirma={decidiendo.tipo_firma} onClose={() => setDecidiendo(null)}
+      onCambioSolicitado={() => { setDecidiendo(null); recargar(); avisar('Cambio de flujo solicitado: sigue en tu bandeja hasta que se resuelva.') }}
       onListo={(d, conFirma) => {
         setDecidiendo(null); recargar()
         if (conFirma && d.estado === 'POR_FIRMAR') setFirmando({ id: d.id, titulo: d.titulo, tipo_firma: d.version_actual.flujo.tipo_firma })
@@ -105,7 +112,7 @@ export function Solicitudes() {
   const [resolver, setResolver] = useState<{ s: Solicitud; aceptar: boolean } | null>(null)
   const lista = useCarga(() => api<Paginado<Solicitud>>('/solicitudes-cambio-flujo/', { query: { estado, pagina, por_pagina: POR_PAGINA, orden: '-fecha_creacion' } }), [estado, pagina])
   return <div className="page">
-    <PageTitle title="Cambios de flujo"/>
+    <PageTitle title="Cambios de flujo" description="Documentos que te derivaron con otro tipo de firma u otro firmante: acéptalos o recházalos. También ves los cambios que pediste tú."/>
     <div className="admin-tabs">{[['PENDIENTE', 'Pendientes'], ['ACEPTADA', 'Aceptadas'], ['RECHAZADA', 'Rechazadas'], ['', 'Todas']].map(([v, t]) => <button key={v} className={estado === v ? 'active' : ''} onClick={() => { setEstado(v); setPagina(1) }}>{t}</button>)}</div>
     <section className="panel sdd-lista">
       {lista.cargando ? <Cargando/> : lista.error ? <Alerta>{lista.error}</Alerta> : lista.datos?.results.length === 0 ? <EmptyState icon="refresh" title="No hay solicitudes" text="Las solicitudes de cambio de flujo aparecerán aquí."/> :
@@ -116,7 +123,7 @@ export function Solicitudes() {
             <p>Propone: <b>{describir(s.requiere_aprobacion, s.tipo_firma)}</b>{s.aprobador && ` · aprobador ${s.aprobador.nombre_completo}`}{s.firmante && ` · firmante ${s.firmante.nombre_completo}`}</p>
             <blockquote>«{s.motivo}»</blockquote>
             {s.resuelta_por && <small>Resuelta por {s.resuelta_por.nombre_completo} · {fechaHora(s.fecha_resolucion)}{s.comentario_resolucion && ` · «${s.comentario_resolucion}»`}</small>}</div>
-          {s.puede_resolver && s.estado === 'PENDIENTE' && <div className="sdd-acciones"><Button variant="danger" onClick={() => setResolver({ s, aceptar: false })}>Rechazar</Button><Button icon="check" onClick={() => setResolver({ s, aceptar: true })}>Aceptar</Button></div>}
+          {s.puede_resolver && s.estado === 'PENDIENTE' && <div className="sdd-acciones sdd-acciones-solicitud"><Button variant="danger" onClick={() => setResolver({ s, aceptar: false })}>Rechazar</Button><Button icon="check" onClick={() => setResolver({ s, aceptar: true })}>Aceptar</Button></div>}
         </div>)}
       <Paginacion pagina={pagina} total={lista.datos?.count ?? 0} porPagina={POR_PAGINA} onCambio={setPagina} etiqueta="solicitudes"/>
     </section>

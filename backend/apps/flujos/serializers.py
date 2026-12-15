@@ -130,6 +130,14 @@ class PendienteSerializer(serializers.Serializer):
     fecha_envio = serializers.DateTimeField(source="fecha_estado")
     puede_decidir = serializers.SerializerMethodField()
     motivo_bloqueo = serializers.SerializerMethodField()
+    cambio_flujo_pendiente = serializers.SerializerMethodField(
+        help_text="Cambio de flujo pendiente (S-155): quién lo pidió, a quién se deriva y el motivo; o null."
+    )
+
+    def get_cambio_flujo_pendiente(self, obj) -> dict | None:
+        from apps.flujos.cambios import resumen_pendiente
+
+        return resumen_pendiente(obj)
 
     def _bloqueo(self, obj):
         from .aprobaciones import bloqueo_para_decidir

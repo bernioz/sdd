@@ -93,6 +93,11 @@ def es_firmante_pendiente(usuario, documento):
     )
 
 
+def es_destino_de_cambio_pendiente(usuario, documento):
+    """S-155: a quien se le deriva un documento por un cambio de flujo puede leerlo para decidir."""
+    return documento.solicitudes_flujo.filter(estado="PENDIENTE", firmante_id=getattr(usuario, "pk", None)).exists()
+
+
 def nivel_documento(usuario, documento, resolutor=None):
     """Nivel efectivo del usuario sobre el documento (SIN_ACCESO si no debe verlo)."""
     if not getattr(usuario, "is_active", False):
@@ -103,10 +108,11 @@ def nivel_documento(usuario, documento, resolutor=None):
         return nivel
     es_autor = documento.autor_id == usuario.pk
     if documento.visibilidad == Visibilidad.RESTRINGIDO:
-        if not es_participante(usuario, documento):
+        if not (es_participante(usuario, documento) or es_destino_de_cambio_pendiente(usuario, documento)):
             return NivelAcceso.SIN_ACCESO
     elif nivel == NivelAcceso.SIN_ACCESO and not (
         es_autor or es_aprobador_pendiente(usuario, documento) or es_firmante_pendiente(usuario, documento)
+        or es_destino_de_cambio_pendiente(usuario, documento)
     ):
         return NivelAcceso.SIN_ACCESO
     # S-153: solo el autor modifica su documento, y solo si su área sigue teniendo acceso a la carpeta.

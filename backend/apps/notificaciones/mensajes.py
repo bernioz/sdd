@@ -17,7 +17,7 @@ TEXTOS = {
     "documento_por_firmar": ("Tienes «{titulo}» por firmar", "Tienes un documento por firmar"),
     "decision_aprobacion": ("Hay una decisión sobre «{titulo}»", "Hay una decisión sobre uno de tus documentos"),
     "solicitud_cambio_flujo": (
-        "Hay una solicitud de cambio de flujo para «{titulo}»", "Hay una solicitud de cambio de flujo pendiente"
+        "Te derivaron «{titulo}» con un cambio de flujo: acéptalo o recházalo", "Te derivaron un documento con un cambio de flujo"
     ),
     "documento_firmado": ("«{titulo}» fue firmado", "Uno de tus documentos fue firmado"),
     "solicitud_cambio_flujo_resuelta": (

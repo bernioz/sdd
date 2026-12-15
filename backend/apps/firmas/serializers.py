@@ -22,6 +22,14 @@ class PorFirmarSerializer(serializers.Serializer):
     tipo_firma = serializers.CharField(source="version_actual.tipo_firma")
     visibilidad = serializers.CharField()
     fecha_envio = serializers.DateTimeField(source="fecha_estado")
+    cambio_flujo_pendiente = serializers.SerializerMethodField(
+        help_text="Cambio de flujo pendiente (S-155): quién lo pidió, a quién se deriva y el motivo; o null."
+    )
+
+    def get_cambio_flujo_pendiente(self, obj) -> dict | None:
+        from apps.flujos.cambios import resumen_pendiente
+
+        return resumen_pendiente(obj)
 
 
 class ResumenFirmaSerializer(serializers.Serializer):

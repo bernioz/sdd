@@ -106,6 +106,11 @@ def bloqueo_para_firmar(usuario, documento):
         return AUTOR_NO_FIRMA, "No puedes firmar un documento del que eres autor."
     if not tiene_permiso_de_firma(usuario, version.tipo_firma):
         return FIRMANTE_SIN_PERMISO, "Ya no tienes el permiso necesario para firmar este documento."
+    from apps.flujos.aprobaciones import MENSAJE_SOLICITUD_PENDIENTE, SOLICITUD_FLUJO_PENDIENTE
+    from apps.flujos.cambios import hay_solicitud_pendiente
+
+    if hay_solicitud_pendiente(documento):  # S-155
+        return SOLICITUD_FLUJO_PENDIENTE, MENSAJE_SOLICITUD_PENDIENTE
     return None
 
 

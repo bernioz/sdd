@@ -3141,3 +3141,16 @@ html[data-tema="oscuro"] .sdd-admin-compartida {
 html[data-tema="oscuro"] .sdd-admin-areas h4 {
     color: #c1e1e8
 }
+html[data-tema="oscuro"] .sdd-marca-cambio {
+    border: 1px solid #775f33;
+    background: #3e311a;
+    color: #eac286
+}
+html[data-tema="oscuro"] .sdd-marca-cambio svg {
+    color: #e3b062
+}
+html[data-tema="oscuro"] .sdd-seg-cambio {
+    border-left-color: #007c99;
+    background: #1a343c;
+    color: #b2d0dc
+}
