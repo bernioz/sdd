@@ -839,3 +839,4 @@ body:has(.login){min-width:0}
 .sdd-marca-cambio{margin-top:6px;width:max-content;padding:3px 9px;display:inline-flex;align-items:center;gap:6px;border:1px solid #f0d29b;border-radius:12px;background:#fdf6e9;color:#8a5a12;font-size:12px;font-weight:600}
 .sdd-marca-cambio svg{color:#c27c12}
 .sdd-seg-cambio{border-left-color:#007c99;background:#eef8fb;color:#24434f}
+.sdd-alerta-acciones{margin-top:8px}

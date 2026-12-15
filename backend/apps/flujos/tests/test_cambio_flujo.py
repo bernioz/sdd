@@ -340,3 +340,13 @@ def test_el_destino_puede_leer_un_restringido_mientras_decide(subir, cliente, fi
     assert cliente(otro).get(f"/api/v1/documentos/{d.pk}/").status_code == 404
     _solicitar(cliente(firmante), d, firmante=otro.pk, motivo="Lo firma el jefe del área.")
     assert cliente(otro).get(f"/api/v1/documentos/{d.pk}/").status_code == 200
+
+
+def test_firmante_fes_deriva_aunque_el_flujo_actual_muestre_su_aprobacion(subir, cliente, firmante, crear_usuario):
+    """Regresión: el flujo actual dice «con aprobación de <firmante>» (S-148) y el firmante FES no tiene el
+    permiso Aprobador; al reenviarlo en la propuesta no debe exigírselo."""
+    otro = crear_usuario(rol="FIRMANTE_FES")
+    d = subir("fes", aprobar=False)
+    r = _solicitar(cliente(firmante), d, requiere_aprobacion=True, aprobador=firmante.pk, firmante=otro.pk)
+    assert r.status_code == 201, r.data
+    assert cliente(otro).post(f"{URL}{r.data['solicitud']['id']}/aceptar/", {}, format="json").status_code == 200

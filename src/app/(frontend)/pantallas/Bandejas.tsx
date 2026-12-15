@@ -118,12 +118,13 @@ export function Solicitudes() {
       {lista.cargando ? <Cargando/> : lista.error ? <Alerta>{lista.error}</Alerta> : lista.datos?.results.length === 0 ? <EmptyState icon="refresh" title="No hay solicitudes" text="Las solicitudes de cambio de flujo aparecerán aquí."/> :
         lista.datos?.results.map(s => <div className="sdd-item" key={s.id}>
           <Avatar nombre={s.solicitante.nombre_completo} id={s.solicitante.id}/>
-          <div className="sdd-item-main"><strong><button className="sdd-enlace" onClick={() => abrirDocumento(s.documento.id)}>{s.documento.titulo}</button> <Status>{s.estado_etiqueta}</Status></strong>
+          <div className="sdd-item-main"><strong>{s.documento.titulo} <Status>{s.estado_etiqueta}</Status></strong>
             <small>{s.solicitante.nombre_completo} · {fechaHora(s.fecha_creacion)}</small>
             <p>Propone: <b>{describir(s.requiere_aprobacion, s.tipo_firma)}</b>{s.aprobador && ` · aprobador ${s.aprobador.nombre_completo}`}{s.firmante && ` · firmante ${s.firmante.nombre_completo}`}</p>
             <blockquote>«{s.motivo}»</blockquote>
             {s.resuelta_por && <small>Resuelta por {s.resuelta_por.nombre_completo} · {fechaHora(s.fecha_resolucion)}{s.comentario_resolucion && ` · «${s.comentario_resolucion}»`}</small>}</div>
-          {s.puede_resolver && s.estado === 'PENDIENTE' && <div className="sdd-acciones sdd-acciones-solicitud"><Button variant="danger" onClick={() => setResolver({ s, aceptar: false })}>Rechazar</Button><Button icon="check" onClick={() => setResolver({ s, aceptar: true })}>Aceptar</Button></div>}
+          <div className="sdd-acciones sdd-acciones-solicitud"><Button variant="secondary" icon="eye" onClick={() => abrirDocumento(s.documento.id)}>Ver documento</Button>
+            {s.puede_resolver && s.estado === 'PENDIENTE' && <><Button variant="danger" onClick={() => setResolver({ s, aceptar: false })}>Rechazar</Button><Button icon="check" onClick={() => setResolver({ s, aceptar: true })}>Aceptar</Button></>}</div>
         </div>)}
       <Paginacion pagina={pagina} total={lista.datos?.count ?? 0} porPagina={POR_PAGINA} onCambio={setPagina} etiqueta="solicitudes"/>
     </section>

@@ -33,7 +33,7 @@ export function ModalDecision({ documentoId, titulo, tipoFirma, onClose, onListo
     if (await ejecutar(async () => { d = await api<DocumentoDetalle>(`/documentos/${documentoId}/decision/`, { json: { decision, comentario } }) })) onListo(d!, firmar)
   }
   return <Modal titulo="Revisar documento" subtitulo={titulo} onClose={onClose} ancho={720} footer={<>
-    <Button variant="ghost" icon="refresh" onClick={() => void abrirCambio()} disabled={ocupado} title="Derivarlo a otro tipo de firma o a otra persona">Cambio de flujo</Button>
+    <Button variant="secondary" icon="refresh" onClick={() => void abrirCambio()} disabled={ocupado} title="Derivarlo a otro tipo de firma o a otra persona">Solicitar cambio de flujo</Button>
     <span className="sdd-espacio"/>
     <Button variant="danger" onClick={() => decidir('rechazar')} disabled={ocupado}>Rechazar</Button>
     <Button variant="secondary" onClick={() => decidir('solicitar_cambios')} disabled={ocupado}>Solicitar cambios</Button>
@@ -44,7 +44,7 @@ export function ModalDecision({ documentoId, titulo, tipoFirma, onClose, onListo
       <label className="sdd-campo"><span>Comentario para el autor (obligatorio para rechazar o solicitar cambios)</span><textarea value={comentario} onChange={e => { setComentario(e.target.value); setError('') }} placeholder="Explica tu decisión..."/></label>
       <small className="sdd-ayuda">{conFirma
         ? `Al aprobar, el documento queda listo para tu firma (${tipoFirma}). Con «Aprobar y firmar» la firma se abre de inmediato.`
-        : 'Al aprobar, el documento queda vigente.'} Si pides cambios o lo rechazas, el autor recibe tu comentario. Si debe firmarlo otra persona o con otro tipo de firma, usa «Cambio de flujo».</small>
+        : 'Al aprobar, el documento queda vigente.'} Si pides cambios o lo rechazas, el autor recibe tu comentario. Si debe firmarlo otra persona o con otro tipo de firma, usa «Solicitar cambio de flujo».</small>
     </div>
   </Modal>
 }
@@ -68,8 +68,9 @@ export function ModalSolicitudFlujo({ doc, desdeRevision = false, onClose, onLis
   const enviar = async (e: FormEvent) => {
     e.preventDefault()
     const ok = await ejecutar(() => api(`/documentos/${doc.id}/solicitudes-cambio-flujo/`, { json: {
-      requiere_aprobacion: requiere, tipo_firma: tipo, motivo,
-      aprobador: requiere && aprobador ? Number(aprobador) : null, firmante: tipo === 'FES' && firmante ? Number(firmante) : null,
+      // Con firma revisa el propio firmante (S-148): la aprobación de la regla solo se envía si está a la vista.
+      requiere_aprobacion: APROBACION_VISIBLE && requiere, tipo_firma: tipo, motivo,
+      aprobador: APROBACION_VISIBLE && requiere && aprobador ? Number(aprobador) : null, firmante: tipo === 'FES' && firmante ? Number(firmante) : null,
     } }))
     if (ok) onListo()
   }

@@ -157,13 +157,19 @@ def crear_solicitud(ctx, documento, *, requiere_aprobacion, tipo_firma, motivo, 
         raise Conflicto(  # CU-07 A2, HU-18; S-153: tampoco después de vencer (salvo un administrador)
             "Un documento firmado no admite cambio de flujo.", codigo="documento_firmado"
         )
+    if tipo_firma != TipoFirma.SIN_FIRMA:
+        # S-148: con firma, revisa el propio firmante; la aprobación y el aprobador que vengan no aplican.
+        requiere_aprobacion, aprobador = False, None
     validar_regla(requiere_aprobacion, tipo_firma, aprobador)
     version = documento.version_actual
     firmante = _firmante_propuesto(documento, version, tipo_firma, firmante)
     propuesta = {"requiere_aprobacion": requiere_aprobacion, "tipo_firma": tipo_firma,
                  "aprobador_id": aprobador.pk if aprobador else None, "firmante_id": firmante.pk if firmante else None}
     actual = flujo_de(version)
-    if all(actual[k] == v for k, v in propuesta.items()):
+    req_ef, aprob_ef = aprobacion_efectiva(requiere_aprobacion, tipo_firma, aprobador, firmante)
+    efectiva = {"requiere_aprobacion": req_ef, "tipo_firma": tipo_firma,
+                "aprobador_id": aprob_ef.pk if aprob_ef else None, "firmante_id": firmante.pk if firmante else None}
+    if all(actual[k] == v for k, v in efectiva.items()):
         raise ErrorNegocio("El flujo propuesto es igual al actual.", codigo="sin_cambios")
     if tipo_firma != TipoFirma.SIN_FIRMA and version.extension != "pdf":
         raise ErrorNegocio(
@@ -245,7 +251,7 @@ def aceptar_solicitud(ctx, solicitud, comentario=""):
                 "El documento tiene una versión nueva desde que se creó la solicitud. Recházala y crea una nueva.",
                 codigo="version_cambiada",
             )
-        if solicitud.requiere_aprobacion:
+        if solicitud.requiere_aprobacion and solicitud.tipo_firma == TipoFirma.SIN_FIRMA:
             validar_aprobador(solicitud.aprobador)
         from apps.firmas.reglas import resolver_firmante
 

@@ -248,7 +248,7 @@ export function Detalle() {
     {(accionDoc.error || (d.acciones_firma.fes.visible && !d.acciones_firma.fes.habilitado && d.version_actual.flujo.firmante?.id === usuario.id)) && <div className="sdd-franja"><Alerta onClose={() => accionDoc.setError('')}>{accionDoc.error || d.acciones_firma.fes.motivo}</Alerta></div>}
     {d.cambio_flujo_pendiente && <div className="sdd-franja"><Alerta tipo="aviso">
       <strong>Cambio de flujo solicitado</strong> por {d.cambio_flujo_pendiente.solicitante.nombre_completo}: se deriva a {d.cambio_flujo_pendiente.destino?.nombre_completo ?? 'un administrador'} ({TIPOS_FIRMA_CORTO[d.cambio_flujo_pendiente.tipo_firma]}). «{d.cambio_flujo_pendiente.motivo}»
-      {d.cambio_flujo_pendiente.destino?.id === usuario.id ? <> <button className="sdd-enlace" onClick={() => ir('solicitudes')}>Aceptar o rechazar</button></> : ' Hasta que se resuelva, no se puede aprobar ni firmar.'}
+      {d.cambio_flujo_pendiente.destino?.id === usuario.id ? <div className="sdd-acciones sdd-alerta-acciones"><Button icon="refresh" onClick={() => ir('solicitudes')}>Aceptar o rechazar</Button></div> : ' Hasta que se resuelva, no se puede aprobar ni firmar.'}
     </Alerta></div>}
     <div className="detail-content">
       <VistaPrevia doc={d}/>
