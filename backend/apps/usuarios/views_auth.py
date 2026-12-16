@@ -10,8 +10,11 @@ from rest_framework.views import APIView
 from apps.core.contexto import Contexto
 from apps.core.permisos import EstaAutenticado
 
-from . import autenticacion, recuperacion, services
+from . import autenticacion, invitaciones, recuperacion, services
 from .serializers import (
+    InvitacionAceptarSerializer,
+    InvitacionDatosSerializer,
+    InvitacionTokenSerializer,
     CambiarPasswordSerializer,
     MensajeSerializer,
     RecuperarConfirmarSerializer,
@@ -146,3 +149,23 @@ class RecuperarConfirmarView(VistaAnonimaProtegida):
         entrada.is_valid(raise_exception=True)
         recuperacion.confirmar(request, **entrada.validated_data)
         return Response({"mensaje": "Tu contraseña se restableció. Ya puedes iniciar sesión con la nueva."})
+
+
+class InvitacionConsultarView(VistaAnonimaProtegida):
+    @extend_schema(request=InvitacionTokenSerializer, responses=InvitacionDatosSerializer,
+                   summary="Invitación: datos de la cuenta por activar (S-165)")
+    def post(self, request):
+        entrada = InvitacionTokenSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        return Response(InvitacionDatosSerializer(invitaciones.consultar(entrada.validated_data["token"])).data)
+
+
+class InvitacionAceptarView(VistaAnonimaProtegida):
+    @extend_schema(request=InvitacionAceptarSerializer, responses=MensajeSerializer,
+                   summary="Invitación: crear la contraseña (S-165)",
+                   description="Fija la contraseña y deja el enlace usado. No inicia sesión.")
+    def post(self, request):
+        entrada = InvitacionAceptarSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        invitaciones.aceptar(request, **entrada.validated_data)
+        return Response({"mensaje": "Tu cuenta quedó activa. Ingresa con tu correo y la contraseña que creaste."})

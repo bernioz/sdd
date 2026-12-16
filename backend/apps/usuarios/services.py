@@ -71,11 +71,14 @@ def _hay_otro_admin_activo(usuario):
 
 
 @transaction.atomic
-def crear_usuario(ctx, *, email, nombre, password_temporal, apellidos="", cargo="", rol=Rol.USUARIO, area=None,
-                  es_aprobador=False, confirmar_reasignacion=False, rut=""):
+def crear_usuario(ctx, *, email, nombre, password_temporal=None, apellidos="", cargo="", rol=Rol.USUARIO,
+                  area=None, es_aprobador=False, confirmar_reasignacion=False, rut=""):
     """
-    Crea un usuario con contraseña temporal. Si el perfil es Firmante FEA, se le
-    designa como tal (exige confirmar si ya hay otro; el anterior pasa a Firmante FES).
+    Crea un usuario. Sin `password_temporal` (lo normal, S-165) queda sin contraseña y se
+    le envía una invitación al correo para que la cree; `usuario.invitacion_enviada` dice
+    si el correo salió. Con `password_temporal` (datos de prueba) debe cambiarla al entrar.
+    Si el perfil es Firmante FEA, se le designa como tal (exige confirmar si ya hay otro;
+    el anterior pasa a Firmante FES).
     """
     _exigir_admin(ctx)
     email = email.strip().lower()
@@ -93,14 +96,23 @@ def crear_usuario(ctx, *, email, nombre, password_temporal, apellidos="", cargo=
         rol=Rol.FIRMANTE_FES if rol == Rol.FIRMANTE_FEA else rol,
         area=area,
         es_aprobador=es_aprobador,
-        debe_cambiar_password=True,
+        debe_cambiar_password=bool(password_temporal),
     )
-    usuario.set_password(password_temporal)
+    if password_temporal:
+        usuario.set_password(password_temporal)
+    else:
+        usuario.set_unusable_password()
     usuario.save()
     registrar_evento(ctx, acciones.USUARIO_CREADO, usuario, {"despues": _foto(usuario)})
     if rol == Rol.FIRMANTE_FEA:
         designar_firmante_fea(ctx, usuario, confirmar_reasignacion=confirmar_reasignacion)
         usuario.refresh_from_db()
+    usuario.invitacion_enviada = None
+    if not password_temporal:
+        from . import invitaciones
+
+        # Último paso de la creación: si el correo falla, la cuenta y la invitación quedan y se reenvía.
+        usuario.invitacion_enviada = invitaciones.invitar(ctx, usuario)
     return usuario
 
 

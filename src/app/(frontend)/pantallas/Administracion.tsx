@@ -143,18 +143,28 @@ function useAreas(soloActivas = false) {
   return useCarga(() => api<Paginado<Area>>('/areas/', { query: { por_pagina: 100, ...(soloActivas ? { activa: true } : {}) } }), [soloActivas])
 }
 
-function ModalUsuario({ usuario, onClose, onListo }: { usuario?: Usuario; onClose: () => void; onListo: () => void }) {
-  const [d, setD] = useState({ email: usuario?.email ?? '', nombre: usuario?.nombre ?? '', apellidos: usuario?.apellidos ?? '', cargo: usuario?.cargo ?? '', rut: usuario?.rut ?? '', rol: usuario?.rol ?? 'USUARIO' as Rol, area: usuario?.area ? String(usuario.area.id) : '', password_temporal: '' })
+function avisoInvitacion(enviada: boolean | null | undefined, email: string) {
+  if (enviada === false) return `No pudimos enviar la invitación a ${email}. Revisa el correo e inténtalo con «Reenviar invitación».`
+  return enviada ? `Invitación enviada a ${email}.` : 'Usuario guardado.'
+}
+
+function ModalUsuario({ usuario, onClose, onListo }: { usuario?: Usuario; onClose: () => void; onListo: (aviso: string, error?: boolean) => void }) {
+  const [d, setD] = useState({ email: usuario?.email ?? '', nombre: usuario?.nombre ?? '', apellidos: usuario?.apellidos ?? '', cargo: usuario?.cargo ?? '', rut: usuario?.rut ?? '', rol: usuario?.rol ?? 'USUARIO' as Rol, area: usuario?.area ? String(usuario.area.id) : '' })
   const [confirmar, setConfirmar] = useState('')
   const areas = useAreas(true)
   const { ocupado, error, setError, ejecutar } = useAccion()
   const set = (k: keyof typeof d, v: string) => { setConfirmar(''); setD(x => ({ ...x, [k]: v })) }
   const guardar = async (confirmado = false) => {
-    const { password_temporal, area, ...resto } = d
+    const { area, ...resto } = d
     const json = { ...resto, area: area ? Number(area) : null, ...(confirmado ? { confirmar_reasignacion: true } : {}) }
     try {
-      await (usuario ? api(`/usuarios/${usuario.id}/`, { method: 'PATCH', json }) : api('/usuarios/', { json: { ...json, password_temporal } }))
-      onListo()
+      if (usuario) {
+        await api(`/usuarios/${usuario.id}/`, { method: 'PATCH', json })
+        onListo('Usuario guardado.')
+      } else {
+        const r = await api<{ invitacion_enviada: boolean | null }>('/usuarios/', { json })
+        onListo(avisoInvitacion(r.invitacion_enviada, d.email), r.invitacion_enviada === false)
+      }
     } catch (e) {
       if (e instanceof ApiError && e.codigo === 'requiere_confirmar_reasignacion') setConfirmar(e.message)
       else setError(mensajeDe(e))
@@ -162,7 +172,7 @@ function ModalUsuario({ usuario, onClose, onListo }: { usuario?: Usuario; onClos
   }
   const enviar = (e: FormEvent) => { e.preventDefault(); void ejecutar(() => guardar()) }
   const perfil = ROLES.find(r => r.valor === d.rol)
-  return <Modal titulo={usuario ? 'Editar usuario' : 'Añadir usuario'} subtitulo={usuario?.email} onClose={onClose} footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button type="submit" form="form-usuario" icon="check" disabled={ocupado}>Guardar</Button></>}>
+  return <Modal titulo={usuario ? 'Editar usuario' : 'Añadir usuario'} subtitulo={usuario?.email} onClose={onClose} footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button type="submit" form="form-usuario" icon={usuario ? 'check' : 'mail'} disabled={ocupado}>{usuario ? 'Guardar' : 'Guardar e invitar'}</Button></>}>
     <form id="form-usuario" className="sdd-form" onSubmit={enviar}>
       <Alerta>{error}</Alerta>
       {confirmar && <Alerta tipo="aviso">{confirmar} La persona anterior pasará a ser Firmante FES. <button type="button" className="sdd-enlace" onClick={() => void ejecutar(() => guardar(true))}>Confirmar reasignación</button></Alerta>}
@@ -176,7 +186,7 @@ function ModalUsuario({ usuario, onClose, onListo }: { usuario?: Usuario; onClos
       </div>
       {perfil && <small className="sdd-ayuda"><Icon name="shield" size={12}/> {perfil.descripcion}</small>}
       {!d.area && d.rol === 'USUARIO' && <small className="sdd-ayuda"><Icon name="warning" size={12}/> Sin área no verá ninguna carpeta: el acceso se da por área.</small>}
-      {!usuario && <label className="sdd-campo"><span>Contraseña temporal *</span><input type="text" value={d.password_temporal} onChange={e => set('password_temporal', e.target.value)} required minLength={10}/><small className="sdd-ayuda">La persona deberá cambiarla al iniciar sesión. Entrégasela por un canal seguro.</small></label>}
+      {!usuario && <Alerta tipo="info"><Icon name="mail" size={14}/> Enviaremos al correo un enlace para que la persona cree su propia contraseña. Vence en 72 horas; si vence, puedes reenviarlo.</Alerta>}
       <small className="sdd-ayuda"><Icon name="lock" size={12}/> Todos los perfiles inician sesión con un código que llega a su correo.</small>
     </form>
   </Modal>
@@ -224,6 +234,19 @@ function Usuarios() {
   const [modal, setModal] = useState<null | { u?: Usuario }>(null)
   const [accionU, setAccionU] = useState<null | { u: Usuario; tipo: 'desactivar' | 'activar' | 'password' }>(null)
   const lista = useCarga(() => api<Paginado<Usuario>>('/usuarios/', { query: { buscar, rol, area, pagina, por_pagina: 25, orden: 'nombre' } }), [buscar, rol, area, pagina])
+  const [reenviando, setReenviando] = useState<number | null>(null)
+  const reenviar = async (u: Usuario) => {
+    setReenviando(u.id)
+    try {
+      const r = await api<{ invitacion_enviada: boolean }>(`/usuarios/${u.id}/invitar/`, { method: 'POST' })
+      avisar(avisoInvitacion(r.invitacion_enviada, u.email), r.invitacion_enviada ? 'ok' : 'error')
+      lista.recargar()
+    } catch (e) {
+      avisar(mensajeDe(e), 'error')
+    } finally {
+      setReenviando(null)
+    }
+  }
   return <section className="panel admin-table permission-users">
     <FiltrosUsuarios entrada={entrada} setEntrada={setEntrada} onBuscar={() => { setBuscar(entrada); setPagina(1) }} rol={rol} setRol={v => { setRol(v); setPagina(1) }} area={area} setArea={v => { setArea(v); setPagina(1) }}>
       <span className="sdd-espacio"/><Button icon="plus" onClick={() => setModal({})}>Añadir usuario</Button>
@@ -233,16 +256,20 @@ function Usuarios() {
       <span className="admin-user"><Avatar nombre={u.nombre_completo} id={u.id}/><span><strong>{u.nombre_completo}</strong><small>{u.cargo ? `${u.cargo} · ` : ''}{u.email}</small></span></span>
       <span className={`role-badge sdd-perfil ${u.rol.toLowerCase()}`}>{u.rol_etiqueta}</span>
       <span>{u.area ? nombreArea(u.area) : <i className="sdd-ayuda">Sin área</i>}</span>
-      <span className={u.activo ? 'active-user' : 'sdd-inactivo'}><i/>{u.activo ? 'Activo' : 'Inactivo'}</span>
+      {u.activo && u.invitacion
+        ? <span className={`sdd-invitado ${u.invitacion === 'VENCIDA' ? 'vencida' : ''}`} title={u.invitacion_expira ? `${u.invitacion === 'VENCIDA' ? 'Venció' : 'Vence'} el ${new Date(u.invitacion_expira).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })}` : 'Sin enlace vigente'}><i/>{u.invitacion === 'VENCIDA' ? 'Invitación vencida' : 'Invitación pendiente'}</span>
+        : <span className={u.activo ? 'active-user' : 'sdd-inactivo'}><i/>{u.activo ? 'Activo' : 'Inactivo'}</span>}
       <span>{haceCuanto(u.ultimo_acceso)}</span>
       <span className="sdd-acciones-fila">
         <button title="Editar" onClick={() => setModal({ u })}><Icon name="edit" size={15}/></button>
-        <button title="Restablecer contraseña" onClick={() => setAccionU({ u, tipo: 'password' })}><Icon name="key" size={15}/></button>
+        {u.invitacion
+          ? <button title="Reenviar invitación" disabled={!u.activo || reenviando === u.id} onClick={() => void reenviar(u)}><Icon name="mail" size={15}/></button>
+          : <button title="Restablecer contraseña" onClick={() => setAccionU({ u, tipo: 'password' })}><Icon name="key" size={15}/></button>}
         {u.id !== yo.id && <button title={u.activo ? 'Desactivar' : 'Activar'} onClick={() => setAccionU({ u, tipo: u.activo ? 'desactivar' : 'activar' })}><Icon name={u.activo ? 'close' : 'check'} size={15}/></button>}
       </span>
     </div>)}
     <Paginacion pagina={pagina} total={lista.datos?.count ?? 0} porPagina={25} onCambio={setPagina} etiqueta="usuarios"/>
-    {modal && <ModalUsuario usuario={modal.u} onClose={() => setModal(null)} onListo={() => { setModal(null); avisar('Usuario guardado.'); lista.recargar() }}/>}
+    {modal && <ModalUsuario usuario={modal.u} onClose={() => setModal(null)} onListo={(aviso, error) => { setModal(null); avisar(aviso, error ? 'error' : 'ok'); lista.recargar() }}/>}
     {accionU && <ModalAccionUsuario usuario={accionU.u} tipo={accionU.tipo} onClose={() => setAccionU(null)} onListo={() => { setAccionU(null); avisar('Listo.'); lista.recargar() }}/>}
   </section>
 }

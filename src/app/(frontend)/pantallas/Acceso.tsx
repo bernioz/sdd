@@ -135,7 +135,74 @@ function Recuperar({ emailInicial, onVolver, onListo }: { emailInicial: string; 
   </MarcoAcceso>
 }
 
+/** Token de invitación de la URL (`/?invitacion=...`), S-165. */
+function tokenInvitacion() {
+  return typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('invitacion') ?? ''
+}
+
+function quitarTokenDeLaUrl() {
+  const url = new URL(window.location.href)
+  url.searchParams.delete('invitacion')
+  window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+}
+
+/**
+ * Activar la cuenta desde el enlace de invitación (S-165): la persona crea su propia
+ * contraseña. No inicia sesión: vuelve al login con el correo ya escrito.
+ */
+function AceptarInvitacion({ token, onVolver, onListo }: { token: string; onVolver: () => void; onListo: (email: string, mensaje: string) => void }) {
+  const [datos, setDatos] = useState<{ email: string; nombre: string; expira: string } | null>(null)
+  const [invalida, setInvalida] = useState('')
+  const [nueva, setNueva] = useState('')
+  const [repetida, setRepetida] = useState('')
+  const [ver, setVer] = useState(false)
+  const [error, setError] = useState('')
+  const [ocupado, setOcupado] = useState(false)
+
+  useEffect(() => {
+    api<{ email: string; nombre: string; expira: string }>('/auth/invitacion/consultar/', { json: { token } })
+      .then(setDatos, err => setInvalida(mensajeDe(err)))
+  }, [token])
+
+  const enviar = async (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
+    if (nueva !== repetida) return setError('Las contraseñas no coinciden.')
+    setOcupado(true)
+    try {
+      const r = await api<{ mensaje: string }>('/auth/invitacion/aceptar/', { json: { token, password: nueva } })
+      onListo(datos?.email ?? '', r.mensaje)
+    } catch (err) {
+      const mensaje = mensajeDe(err)
+      if (/no es válido|venció/i.test(mensaje)) setInvalida(mensaje)
+      else setError(mensaje)
+    } finally {
+      setOcupado(false)
+    }
+  }
+
+  if (invalida) return <MarcoAcceso paso="Activar cuenta" titulo="No pudimos usar este enlace" subtitulo={invalida}>
+    <div className="login-form"><button type="button" className="login-secundario volver" onClick={onVolver}><Icon name="arrow" size={16}/>Ir a iniciar sesión</button></div>
+  </MarcoAcceso>
+
+  if (!datos) return <MarcoAcceso paso="Activar cuenta" titulo="Revisando tu invitación..."><div className="login-form"/></MarcoAcceso>
+
+  return <MarcoAcceso paso="Activar cuenta" titulo={`Hola, ${datos.nombre}`} subtitulo="Crea la contraseña con la que ingresarás al sistema.">
+    <form onSubmit={enviar} className="login-form">
+      <ErrorAcceso onClose={() => setError('')}>{error}</ErrorAcceso>
+      <label className="login-campo"><span>Correo electrónico</span><div className="login-input"><Icon name="message" size={17}/><input type="email" autoComplete="username" value={datos.email} readOnly/></div></label>
+      <label className="login-campo"><span>Contraseña</span><div className="login-input"><Icon name="key" size={17}/><input type={ver ? 'text' : 'password'} autoFocus autoComplete="new-password" value={nueva} onChange={e => setNueva(e.target.value)} required/>
+        <button type="button" className="login-ver" onClick={() => setVer(!ver)} aria-label={ver ? 'Ocultar contraseña' : 'Mostrar contraseña'} title={ver ? 'Ocultar contraseña' : 'Mostrar contraseña'}><Icon name="eye" size={17}/></button></div></label>
+      <label className="login-campo"><span>Repite la contraseña</span><div className="login-input"><Icon name="key" size={17}/><input type={ver ? 'text' : 'password'} autoComplete="new-password" value={repetida} onChange={e => setRepetida(e.target.value)} required/></div></label>
+      <p className="login-ayuda">Mínimo 10 caracteres; no puede ser solo números ni parecerse a tus datos. Después ingresarás con tu correo, esta contraseña y un código que llegará a tu correo.</p>
+      <Enviar ocupado={ocupado} textoOcupado="Activando...">Activar mi cuenta</Enviar>
+    </form>
+  </MarcoAcceso>
+}
+
 export function Login({ onListo }: { onListo: (u: Usuario) => void }) {
+  const [invitacion, setInvitacion] = useState('')
+  useEffect(() => setInvitacion(tokenInvitacion()), [])
   const [recuperando, setRecuperando] = useState(false)
   const [paso, setPaso] = useState<Paso>('credenciales')
   const [email, setEmail] = useState('')
@@ -197,6 +264,9 @@ export function Login({ onListo }: { onListo: (u: Usuario) => void }) {
   }
 
   const volver = () => { setError(''); setAviso(''); setCodigo(''); setPaso('credenciales') }
+
+  if (invitacion) return <AceptarInvitacion token={invitacion} onVolver={() => { quitarTokenDeLaUrl(); setInvitacion('') }}
+    onListo={(correoCuenta, mensaje) => { quitarTokenDeLaUrl(); setInvitacion(''); setEmail(correoCuenta); setPassword(''); setError(''); setAviso(mensaje) }}/>
 
   if (recuperando) return <Recuperar emailInicial={email} onVolver={() => { setRecuperando(false); setError(''); setAviso('') }}
     onListo={mensaje => { setRecuperando(false); setPassword(''); setError(''); setAviso(mensaje) }}/>

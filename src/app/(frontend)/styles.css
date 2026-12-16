@@ -279,6 +279,10 @@
 .sdd-cert small{color:#6b7686}
 .sdd-inactivo{display:inline-flex;align-items:center;gap:6px;color:#8b95a3}
 .sdd-inactivo i{width:7px;height:7px;border-radius:50%;background:#b0b8c4}
+.sdd-invitado{display:inline-flex;align-items:center;gap:6px;color:#9a6700}
+.sdd-invitado i{width:7px;height:7px;border-radius:50%;background:#e3a008}
+.sdd-invitado.vencida{color:#b42318}
+.sdd-invitado.vencida i{background:#d92d20}
 .admin-row.sdd-fila-usuario{grid-template-columns:minmax(240px,2.2fr) 1fr .8fr 1fr .8fr 1fr 130px;align-items:center}
 .matrix-row.sdd-matriz{grid-template-columns:minmax(240px,1.6fr) 1fr 1.2fr;align-items:center}
 .matrix-row.sdd-matriz strong{display:flex;align-items:center;gap:9px}

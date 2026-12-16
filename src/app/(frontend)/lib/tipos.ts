@@ -21,6 +21,8 @@ export type Usuario = {
   es_aprobador: boolean; es_firmante_autorizado: boolean; es_firmante_fea: boolean; permisos: string[]
   activo: boolean; tiene_2fa: boolean; requiere_2fa: boolean; debe_cambiar_password: boolean
   ultimo_acceso: string | null; fecha_creacion: string; fecha_actualizacion: string
+  /** S-165: la persona aún no crea su contraseña. */
+  invitacion: 'PENDIENTE' | 'VENCIDA' | null; invitacion_expira: string | null
 }
 export type UsuarioResumen = { id: number; email: string; nombre_completo: string }
 export type Sesion = { autenticado: boolean; mfa_verificado: boolean; usuario: Usuario | null }

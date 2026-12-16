@@ -12,4 +12,6 @@ urlpatterns = [
     path("recuperar/solicitar/", v.RecuperarSolicitarView.as_view(), name="auth-recuperar-solicitar"),
     path("recuperar/reenviar/", v.RecuperarReenviarView.as_view(), name="auth-recuperar-reenviar"),
     path("recuperar/confirmar/", v.RecuperarConfirmarView.as_view(), name="auth-recuperar-confirmar"),
+    path("invitacion/consultar/", v.InvitacionConsultarView.as_view(), name="auth-invitacion-consultar"),
+    path("invitacion/aceptar/", v.InvitacionAceptarView.as_view(), name="auth-invitacion-aceptar"),
 ]

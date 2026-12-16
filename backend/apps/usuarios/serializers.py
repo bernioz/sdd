@@ -62,6 +62,10 @@ class UsuarioSerializer(serializers.ModelSerializer):
     requiere_2fa = serializers.BooleanField(read_only=True)
     permisos = serializers.ListField(child=serializers.CharField(), read_only=True)
     ultimo_acceso = serializers.DateTimeField(source="last_login", read_only=True)
+    invitacion = serializers.SerializerMethodField(
+        help_text="S-165: «PENDIENTE» (aún no crea su contraseña), «VENCIDA» (venció el enlace) o null."
+    )
+    invitacion_expira = serializers.SerializerMethodField()
 
     class Meta:
         model = Usuario
@@ -69,9 +73,23 @@ class UsuarioSerializer(serializers.ModelSerializer):
             "id", "email", "nombre", "apellidos", "cargo", "rut", "nombre_completo", "rol", "rol_etiqueta", "area", "es_aprobador",
             "es_firmante_autorizado", "es_firmante_fea", "permisos", "activo", "tiene_2fa",
             "requiere_2fa", "debe_cambiar_password", "ultimo_acceso", "fecha_creacion",
-            "fecha_actualizacion",
+            "fecha_actualizacion", "invitacion", "invitacion_expira",
         ]
         read_only_fields = fields
+
+    def _estado_invitacion(self, obj):
+        from .invitaciones import estado
+
+        if not hasattr(obj, "_estado_invitacion"):
+            obj._estado_invitacion = estado(obj)
+        return obj._estado_invitacion
+
+    def get_invitacion(self, obj) -> str | None:
+        return self._estado_invitacion(obj)[0]
+
+    def get_invitacion_expira(self, obj) -> str | None:
+        expira = self._estado_invitacion(obj)[1]
+        return expira.isoformat() if expira else None
 
 
 class UsuarioCrearSerializer(serializers.Serializer):
@@ -85,9 +103,15 @@ class UsuarioCrearSerializer(serializers.Serializer):
     area = serializers.PrimaryKeyRelatedField(queryset=Area.objects.all(), required=False, allow_null=True, default=None)
     es_aprobador = serializers.BooleanField(default=False)
     confirmar_reasignacion = serializers.BooleanField(default=False, help_text="Para el perfil Firmante FEA, si ya hay otro.")
-    password_temporal = serializers.CharField(write_only=True, trim_whitespace=False)
+    password_temporal = serializers.CharField(
+        write_only=True, trim_whitespace=False, required=False, allow_blank=True, default="",
+        help_text="Opcional. Vacío (lo normal, S-165): se envía una invitación al correo para que cree su contraseña.",
+    )
 
     def validate(self, attrs):
+        if not attrs.get("password_temporal"):
+            attrs["password_temporal"] = None
+            return attrs
         provisional = Usuario(email=attrs["email"], nombre=attrs["nombre"], apellidos=attrs.get("apellidos", ""))
         try:
             _validar_password(attrs["password_temporal"], provisional)
@@ -170,6 +194,20 @@ class RecuperarConfirmarSerializer(serializers.Serializer):
 
 class MensajeSerializer(serializers.Serializer):
     mensaje = serializers.CharField()
+
+
+class InvitacionTokenSerializer(serializers.Serializer):
+    token = serializers.CharField(max_length=200)
+
+
+class InvitacionAceptarSerializer(InvitacionTokenSerializer):
+    password = serializers.CharField(trim_whitespace=False)
+
+
+class InvitacionDatosSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    nombre = serializers.CharField()
+    expira = serializers.DateTimeField()
 
 
 class EstadoLoginSerializer(serializers.Serializer):

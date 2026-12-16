@@ -238,3 +238,28 @@ class DesignacionFirmanteFEA(models.Model):
     def __str__(self):
         estado = "vigente" if self.vigente else "histórica"
         return f"Firmante FEA {self.usuario} ({estado})"
+
+
+class Invitacion(models.Model):
+    """
+    S-165: enlace de un solo uso para que una persona nueva cree su propia contraseña.
+    Solo se guarda la huella del token (nunca el token). Reenviar anula la anterior.
+    """
+
+    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="invitaciones")
+    huella = models.CharField(max_length=64, unique=True)
+    creada_por = models.ForeignKey(Usuario, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+    expira = models.DateTimeField()
+    fecha_uso = models.DateTimeField(null=True, blank=True)
+    fecha_anulacion = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "invitación"
+        verbose_name_plural = "invitaciones"
+        ordering = ["-fecha_creacion"]
+
+    def vigente(self, ahora=None):
+        from django.utils import timezone
+
+        return self.fecha_uso is None and self.fecha_anulacion is None and self.expira > (ahora or timezone.now())

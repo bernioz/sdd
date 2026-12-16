@@ -8,7 +8,7 @@ import type { Estado } from './lib/tipos'
 export type IconName =
   | 'home' | 'file' | 'check' | 'users' | 'share' | 'star' | 'trash' | 'search' | 'bell' | 'plus' | 'folder' | 'upload'
   | 'chevron' | 'more' | 'filter' | 'sort' | 'grid' | 'list' | 'download' | 'clock' | 'shield' | 'tag' | 'calendar'
-  | 'message' | 'close' | 'menu' | 'settings' | 'arrow' | 'lock' | 'warning' | 'refresh' | 'logout' | 'eye' | 'key' | 'edit' | 'sun' | 'moon'
+  | 'message' | 'close' | 'menu' | 'settings' | 'arrow' | 'lock' | 'warning' | 'refresh' | 'logout' | 'eye' | 'key' | 'edit' | 'sun' | 'moon' | 'mail'
 
 const iconPaths: Record<IconName, ReactNode> = {
   home: <><path d="m3 10 9-7 9 7"/><path d="M5 9v11h14V9"/><path d="M9 20v-6h6v6"/></>,
@@ -48,6 +48,7 @@ const iconPaths: Record<IconName, ReactNode> = {
   edit: <><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/></>,
   sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></>,
   moon: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>,
+  mail: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></>,
 }
 
 export function Icon({ name, size = 18, className = '' }: { name: IconName; size?: number; className?: string }) {

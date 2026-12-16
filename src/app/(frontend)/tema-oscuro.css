@@ -2082,6 +2082,18 @@ html[data-tema="oscuro"] .sdd-inactivo {
 html[data-tema="oscuro"] .sdd-inactivo i {
     background: #515c6d
 }
+html[data-tema="oscuro"] .sdd-invitado {
+    color: #eac987
+}
+html[data-tema="oscuro"] .sdd-invitado i {
+    background: #e3a008
+}
+html[data-tema="oscuro"] .sdd-invitado.vencida {
+    color: #e47067
+}
+html[data-tema="oscuro"] .sdd-invitado.vencida i {
+    background: #d92d20
+}
 html[data-tema="oscuro"] .matrix-row.sdd-matriz strong small {
     color: #727f90
 }

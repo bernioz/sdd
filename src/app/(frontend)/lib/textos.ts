@@ -18,7 +18,7 @@ export const ACCIONES: Record<string, string> = {
   'auth.mfa_configurado': 'Configuró el doble factor', 'auth.mfa_restablecido': 'Restableció el doble factor',
   'auth.password_cambiada': 'Cambió su contraseña', 'auth.password_restablecida': 'Restableció una contraseña',
   'auth.password_recuperacion_solicitada': 'Pidió un código para restablecer su contraseña', 'auth.password_recuperacion_fallida': 'Ingresó un código de recuperación incorrecto', 'auth.password_recuperada': 'Restableció su contraseña con un código',
-  'usuario.creado': 'Creó un usuario', 'usuario.actualizado': 'Modificó un usuario', 'usuario.desactivado': 'Desactivó un usuario',
+  'usuario.creado': 'Creó un usuario', 'usuario.invitado': 'Envió una invitación para crear la cuenta', 'auth.invitacion_aceptada': 'Aceptó su invitación y creó su contraseña', 'usuario.actualizado': 'Modificó un usuario', 'usuario.desactivado': 'Desactivó un usuario',
   'usuario.activado': 'Activó un usuario', 'usuario.firmante_fea_designado': 'Designó al Firmante FEA',
   'usuario.firmante_fea_revocado': 'Revocó al Firmante FEA',
   'carpeta.creada': 'Creó una carpeta', 'carpeta.actualizada': 'Modificó una carpeta', 'carpeta.movida': 'Movió una carpeta',

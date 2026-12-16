@@ -28,7 +28,7 @@ from .serializers import (
 
 
 def usuarios_anotados():
-    return Usuario.objects.select_related("area__padre")
+    return Usuario.objects.select_related("area__padre").prefetch_related("invitaciones")
 
 
 class UsuarioFilter(django_filters.FilterSet):
@@ -67,7 +67,20 @@ class UsuarioViewSet(
         entrada = UsuarioCrearSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         usuario = services.crear_usuario(Contexto.desde_request(request), **entrada.validated_data)
-        return self._respuesta(usuario, status.HTTP_201_CREATED)
+        respuesta = self._respuesta(usuario, status.HTTP_201_CREATED)
+        respuesta.data["invitacion_enviada"] = usuario.invitacion_enviada  # S-165: None si se dio contraseña
+        return respuesta
+
+    @extend_schema(request=None, responses=UsuarioSerializer, summary="Enviar o reenviar la invitación (S-165)")
+    @action(detail=True, methods=["post"])
+    def invitar(self, request, pk=None):
+        from . import invitaciones
+
+        usuario = self.get_object()
+        enviada = invitaciones.invitar(Contexto.desde_request(request), usuario)
+        respuesta = self._respuesta(usuario)
+        respuesta.data["invitacion_enviada"] = enviada
+        return respuesta
 
     @extend_schema(request=UsuarioActualizarSerializer, responses=UsuarioSerializer)
     def partial_update(self, request, *args, **kwargs):

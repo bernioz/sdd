@@ -129,6 +129,8 @@ X_FRAME_OPTIONS = "DENY"
 MFA_PREAUTH_SEGUNDOS = env.int("MFA_PREAUTH_SEGUNDOS", default=600)
 MFA_MAX_INTENTOS = env.int("MFA_MAX_INTENTOS", default=5)
 MFA_CODIGO_SEGUNDOS = env.int("MFA_CODIGO_SEGUNDOS", default=600)
+# S-165: horas de validez del enlace de invitación para crear la cuenta.
+INVITACION_HORAS = env.int("INVITACION_HORAS", default=72)
 MFA_ESPERA_REENVIO_SEGUNDOS = env.int("MFA_ESPERA_REENVIO_SEGUNDOS", default=30)
 # SOLO DESARROLLO: el código de 2FA que se envía es siempre este valor (p. ej. 111111).
 # Se ignora por completo si DEBUG es False (ver apps/usuarios/autenticacion.py y supuesto S-125).
