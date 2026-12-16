@@ -221,6 +221,6 @@ def test_acceso_solo_para_administradores(ctx_admin, de_legal, areas, arbol, cli
 def test_el_arbol_muestra_las_areas_solo_al_administrador(ctx_admin, admin, de_legal, areas, arbol, cliente):
     _acceso(ctx_admin, arbol["legal"], areas["Legal"])
     datos = {c["id"]: c for c in cliente(admin).get(f"{URL}arbol/").data}
-    assert datos[arbol["legal"].pk]["areas"] == [{"id": areas["Legal"].pk, "nombre": "Legal"}]
+    assert datos[arbol["legal"].pk]["areas"] == [{"id": areas["Legal"].pk, "nombre": "Legal", "nombre_completo": "Legal"}]
     assert datos[arbol["anio"].pk]["areas"] == []
     assert all("areas" not in c for c in cliente(de_legal).get(f"{URL}arbol/").data)

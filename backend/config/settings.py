@@ -204,6 +204,17 @@ FIRMA_FEA_DIAS_AVISO_CERTIFICADO = env.int("FIRMA_FEA_DIAS_AVISO_CERTIFICADO", d
 FIRMA_FEA_DIAS_CRITICO_CERTIFICADO = env.int("FIRMA_FEA_DIAS_CRITICO_CERTIFICADO", default=7)
 ADMIN_DIAS_DOCUMENTO_ESTANCADO = env.int("ADMIN_DIAS_DOCUMENTO_ESTANCADO", default=7)
 
+# FirmaGob, FEA del Estado (S-161, apps/firmas/firmagob.py). Desactivado = FEA manual (S-152).
+FIRMAGOB_ACTIVO = env.bool("FIRMAGOB_ACTIVO", default=False)
+FIRMAGOB_URL = env("FIRMAGOB_URL", default="https://api.firma.cert.digital.gob.cl/firma/v2/files/tickets")
+FIRMAGOB_API_TOKEN_KEY = env("FIRMAGOB_API_TOKEN_KEY", default="")
+FIRMAGOB_SECRET = env("FIRMAGOB_SECRET", default="")
+FIRMAGOB_ENTIDAD = env("FIRMAGOB_ENTIDAD", default="")  # nombre exacto de la institución en FirmaGob
+FIRMAGOB_PROPOSITO = env("FIRMAGOB_PROPOSITO", default="Propósito General")  # o «Desatendido» (sin OTP)
+# Solo ambiente de pruebas: RUN fijo del manual (11111111 atendida / 22222222 desatendida) en vez del RUT del firmante.
+FIRMAGOB_RUN_PRUEBA = env("FIRMAGOB_RUN_PRUEBA", default="")
+FIRMAGOB_TIMEOUT_SEG = env.int("FIRMAGOB_TIMEOUT_SEG", default=30)
+
 # --------------------------------------------------------------------------- #
 # Django REST Framework
 # --------------------------------------------------------------------------- #

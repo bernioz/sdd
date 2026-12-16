@@ -3,8 +3,8 @@ Acceso a documentos: único punto de control de la visibilidad.
 
 Público: lo ve quien ve la carpeta (por su área, por ser compartida o por
 ser firmante, ver `apps.carpetas.acceso`, S-153).
-Restringido: solo los participantes (autor, firmante asignado y aprobador si
-el flujo tiene aprobación, de cualquier versión) y los administradores. El
+Restringido: solo los participantes (autor, firmante asignado, firmantes
+previos y aprobador si el flujo tiene aprobación, de cualquier versión) y los administradores. El
 acceso a la carpeta NO lo habilita para nadie más (supuestos S-70, S-71).
 
 - Sin acceso → 404 (no se revela que el documento existe).
@@ -32,7 +32,10 @@ from .models import Documento, VersionDocumento
 
 
 def _versiones_donde_participa(usuario):
-    return VersionDocumento.objects.filter(Q(firmante=usuario) | Q(aprobador=usuario, requiere_aprobacion=True))
+    return VersionDocumento.objects.filter(
+        Q(firmante=usuario) | Q(aprobador=usuario, requiere_aprobacion=True)
+        | Q(firmantes_previos__usuario=usuario)  # S-156
+    )
 
 
 def q_participante(usuario, prefijo=""):

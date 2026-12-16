@@ -1,10 +1,10 @@
 'use client'
 
-import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react'
+import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError, mensajeDe } from '../lib/api'
 import { accion, APROBACION_VISIBLE, fecha, fechaHora, haceCuanto, TIPOS_FIRMA } from '../lib/textos'
 import { ROLES } from '../lib/tipos'
-import type { AccesoCarpeta, Actividad, Area, Carpeta, Categoria, CertificadoFEA, Designacion, Paginado, ReglaCarpetaEstado, ResumenAdmin, Rol, SeccionAlerta, TipoFirma, Usuario, UsuarioDirectorio, VerificacionFirma } from '../lib/tipos'
+import type { AccesoCarpeta, Actividad, Area, Carpeta, Categoria, CertificadoFEA, Designacion, Paginado, Plantilla, ReglaCarpetaEstado, ResumenAdmin, Rol, SeccionAlerta, TipoFirma, Usuario, UsuarioDirectorio, VerificacionFirma } from '../lib/tipos'
 import { useApp } from '../contexto'
 import { Alerta, Avatar, Button, Cargando, Icon, IconName, Modal, PageTitle, Paginacion, Status, useAccion, useCarga } from '../ui'
 import { Auditoria } from './Auditoria'
@@ -144,7 +144,7 @@ function useAreas(soloActivas = false) {
 }
 
 function ModalUsuario({ usuario, onClose, onListo }: { usuario?: Usuario; onClose: () => void; onListo: () => void }) {
-  const [d, setD] = useState({ email: usuario?.email ?? '', nombre: usuario?.nombre ?? '', apellidos: usuario?.apellidos ?? '', cargo: usuario?.cargo ?? '', rol: usuario?.rol ?? 'USUARIO' as Rol, area: usuario?.area ? String(usuario.area.id) : '', password_temporal: '' })
+  const [d, setD] = useState({ email: usuario?.email ?? '', nombre: usuario?.nombre ?? '', apellidos: usuario?.apellidos ?? '', cargo: usuario?.cargo ?? '', rut: usuario?.rut ?? '', rol: usuario?.rol ?? 'USUARIO' as Rol, area: usuario?.area ? String(usuario.area.id) : '', password_temporal: '' })
   const [confirmar, setConfirmar] = useState('')
   const areas = useAreas(true)
   const { ocupado, error, setError, ejecutar } = useAccion()
@@ -169,9 +169,10 @@ function ModalUsuario({ usuario, onClose, onListo }: { usuario?: Usuario; onClos
       <label className="sdd-campo"><span>Correo *</span><input type="email" value={d.email} onChange={e => set('email', e.target.value)} required/></label>
       <div className="sdd-fila"><label className="sdd-campo"><span>Nombre *</span><input value={d.nombre} onChange={e => set('nombre', e.target.value)} required/></label><label className="sdd-campo"><span>Apellidos</span><input value={d.apellidos} onChange={e => set('apellidos', e.target.value)}/></label></div>
       <label className="sdd-campo"><span>Cargo</span><input value={d.cargo} onChange={e => set('cargo', e.target.value)} maxLength={160} placeholder="Ej.: Secretario General"/><small className="sdd-ayuda">Aparece en el timbre cuando esta persona firma un documento.</small></label>
+      <label className="sdd-campo"><span>RUT</span><input value={d.rut} onChange={e => set('rut', e.target.value)} maxLength={14} placeholder="12.345.678-9"/><small className="sdd-ayuda">Necesario para firmar con FEA a través de FirmaGob.</small></label>
       <div className="sdd-fila">
         <label className="sdd-campo"><span>Perfil *</span><select value={d.rol} onChange={e => set('rol', e.target.value)}>{ROLES.map(r => <option key={r.valor} value={r.valor}>{r.etiqueta}</option>)}</select></label>
-        <label className="sdd-campo"><span>Área</span><select value={d.area} onChange={e => set('area', e.target.value)}><option value="">Sin área</option>{areas.datos?.results.map(a => <option key={a.id} value={a.id}>{a.nombre}</option>)}{usuario?.area && !areas.datos?.results.some(a => a.id === usuario.area?.id) && <option value={usuario.area.id}>{usuario.area.nombre} (desactivada)</option>}</select></label>
+        <label className="sdd-campo"><span>Área</span><select value={d.area} onChange={e => set('area', e.target.value)}><option value="">Sin área</option>{ordenarAreas(areas.datos?.results ?? []).map(a => <option key={a.id} value={a.id}>{nombreArea(a)}</option>)}{usuario?.area && !areas.datos?.results.some(a => a.id === usuario.area?.id) && <option value={usuario.area.id}>{nombreArea(usuario.area)} (desactivada)</option>}</select></label>
       </div>
       {perfil && <small className="sdd-ayuda"><Icon name="shield" size={12}/> {perfil.descripcion}</small>}
       {!d.area && d.rol === 'USUARIO' && <small className="sdd-ayuda"><Icon name="warning" size={12}/> Sin área no verá ninguna carpeta: el acceso se da por área.</small>}
@@ -184,6 +185,11 @@ function ModalUsuario({ usuario, onClose, onListo }: { usuario?: Usuario; onClos
 function ModalAccionUsuario({ usuario, tipo, onClose, onListo }: { usuario: Usuario; tipo: 'desactivar' | 'activar' | 'password'; onClose: () => void; onListo: () => void }) {
   const [valor, setValor] = useState('')
   const { ocupado, error, ejecutar } = useAccion()
+  const { abrirDocumento } = useApp()
+  // V-06 / S-163: antes de desactivar, lo que queda esperando a esta persona.
+  const pendientes = useCarga(() => tipo === 'desactivar'
+    ? api<{ total: number; documentos: { id: number; titulo: string; estado_etiqueta: string; espera: string }[] }>(`/usuarios/${usuario.id}/pendientes/`)
+    : Promise.resolve(null), [usuario.id, tipo])
   const textos = { desactivar: ['Desactivar usuario', 'Motivo (opcional)'], activar: ['Activar usuario', 'Motivo (opcional)'], password: ['Restablecer contraseña', 'Contraseña temporal nueva'] }[tipo]
   const enviar = async () => {
     const ruta = { desactivar: 'desactivar', activar: 'activar', password: 'restablecer-password' }[tipo]
@@ -191,6 +197,11 @@ function ModalAccionUsuario({ usuario, tipo, onClose, onListo }: { usuario: Usua
   }
   return <Modal titulo={textos[0]} subtitulo={`${usuario.nombre_completo} · ${usuario.email}`} onClose={onClose} footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant={tipo === 'desactivar' ? 'danger' : 'primary'} onClick={enviar} disabled={ocupado || (tipo === 'password' && valor.length < 10)}>Confirmar</Button></>}>
     <div className="sdd-form"><Alerta>{error}</Alerta>
+      {!!pendientes.datos?.total && <div className="sdd-pendientes-usuario">
+        <Alerta tipo="aviso">{pendientes.datos.total === 1 ? 'Hay 1 documento esperando' : `Hay ${pendientes.datos.total} documentos esperando`} a esta persona. Si la desactivas, quedarán detenidos hasta que su autor pida un cambio de flujo para derivarlos a otra persona.</Alerta>
+        <ul>{pendientes.datos.documentos.map(d => <li key={d.id}><button type="button" onClick={() => { onClose(); abrirDocumento(d.id) }}><strong>{d.titulo}</strong><small>{d.espera} · {d.estado_etiqueta}</small></button></li>)}</ul>
+        {pendientes.datos.total > pendientes.datos.documentos.length && <small className="sdd-ayuda">Y {pendientes.datos.total - pendientes.datos.documentos.length} más.</small>}
+      </div>}
       <label className="sdd-campo"><span>{textos[1]}</span><input value={valor} onChange={e => setValor(e.target.value)} autoFocus/></label></div>
   </Modal>
 }
@@ -199,7 +210,7 @@ function FiltrosUsuarios({ entrada, setEntrada, onBuscar, rol, setRol, area, set
   const areas = useAreas()
   return <div className="admin-toolbar"><form className="mini-search" onSubmit={e => { e.preventDefault(); onBuscar() }}><Icon name="search"/><input value={entrada} onChange={e => setEntrada(e.target.value)} placeholder="Buscar por nombre, correo o área"/></form>
     <select className="sdd-select" value={rol} onChange={e => setRol(e.target.value)}><option value="">Todos los perfiles</option>{ROLES.map(r => <option key={r.valor} value={r.valor}>{r.etiqueta}</option>)}</select>
-    <select className="sdd-select" value={area} onChange={e => setArea(e.target.value)}><option value="">Todas las áreas</option>{areas.datos?.results.map(a => <option key={a.id} value={a.id}>{a.nombre}</option>)}</select>
+    <select className="sdd-select" value={area} onChange={e => setArea(e.target.value)}><option value="">Todas las áreas</option>{ordenarAreas(areas.datos?.results ?? []).map(a => <option key={a.id} value={a.id}>{nombreArea(a)}</option>)}</select>
     {children}</div>
 }
 
@@ -221,7 +232,7 @@ function Usuarios() {
     {lista.cargando ? <Cargando/> : lista.error ? <Alerta>{lista.error}</Alerta> : lista.datos?.results.map(u => <div className="admin-row permission-row sdd-fila-usuario sdd-perfiles" key={u.id}>
       <span className="admin-user"><Avatar nombre={u.nombre_completo} id={u.id}/><span><strong>{u.nombre_completo}</strong><small>{u.cargo ? `${u.cargo} · ` : ''}{u.email}</small></span></span>
       <span className={`role-badge sdd-perfil ${u.rol.toLowerCase()}`}>{u.rol_etiqueta}</span>
-      <span>{u.area?.nombre ?? <i className="sdd-ayuda">Sin área</i>}</span>
+      <span>{u.area ? nombreArea(u.area) : <i className="sdd-ayuda">Sin área</i>}</span>
       <span className={u.activo ? 'active-user' : 'sdd-inactivo'}><i/>{u.activo ? 'Activo' : 'Inactivo'}</span>
       <span>{haceCuanto(u.ultimo_acceso)}</span>
       <span className="sdd-acciones-fila">
@@ -252,7 +263,7 @@ export function Directorio() {
       {lista.cargando ? <Cargando/> : lista.error ? <Alerta>{lista.error}</Alerta> : lista.datos?.results.length === 0 ? <p className="sdd-vacio">No hay usuarios con esos filtros.</p> : lista.datos?.results.map(u => <div className="admin-row permission-row sdd-fila-usuario sdd-directorio" key={u.id}>
         <span className="admin-user"><Avatar nombre={u.nombre_completo} id={u.id}/><span><strong>{u.nombre_completo}</strong><small>{u.email}</small></span></span>
         <span className={`role-badge sdd-perfil ${u.rol.toLowerCase()}`}>{u.rol_etiqueta}</span>
-        <span>{u.area?.nombre ?? <i className="sdd-ayuda">Sin área</i>}</span>
+        <span>{u.area ? nombreArea(u.area) : <i className="sdd-ayuda">Sin área</i>}</span>
       </div>)}
       <Paginacion pagina={pagina} total={lista.datos?.count ?? 0} porPagina={25} onCambio={setPagina} etiqueta="usuarios"/>
     </section>
@@ -264,32 +275,64 @@ function Areas() {
   const { avisar } = useApp()
   const lista = useAreas()
   const [nombre, setNombre] = useState('')
-  const [editando, setEditando] = useState<{ id: number; nombre: string } | null>(null)
+  const [padre, setPadre] = useState('')
+  const [editando, setEditando] = useState<{ id: number; nombre: string; padre: string } | null>(null)
+  const entrada = useRef<HTMLInputElement>(null)
   const { ocupado, error, setError, ejecutar } = useAccion()
+  const todas = lista.datos?.results ?? []
+  const principales = todas.filter(a => !a.padre && a.activa)
   const crear = async (e: FormEvent) => {
     e.preventDefault()
-    if (await ejecutar(() => api('/areas/', { json: { nombre } }))) { setNombre(''); avisar('Área creada.'); lista.recargar() }
+    if (!nombre.trim()) { setError(padre ? 'Escribe el nombre de la subárea.' : 'Escribe el nombre del área.'); entrada.current?.focus(); return }
+    if (await ejecutar(() => api('/areas/', { json: { nombre: nombre.trim(), padre: padre ? Number(padre) : null } }))) {
+      setNombre(''); avisar(padre ? 'Subárea creada.' : 'Área creada.'); lista.recargar()
+    }
   }
-  const actualizar = async (id: number, json: { nombre?: string; activa?: boolean }) => {
+  const actualizar = async (id: number, json: { nombre?: string; activa?: boolean; padre?: number | null }) => {
     if (await ejecutar(() => api(`/areas/${id}/`, { method: 'PATCH', json }))) { setEditando(null); avisar('Área actualizada.'); lista.recargar() }
   }
+  const agregarSubarea = (a: Area) => { setPadre(String(a.id)); setError(''); entrada.current?.focus(); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const elegida = principales.find(a => String(a.id) === padre)
   return <section className="panel admin-table">
-    <form className="admin-toolbar" onSubmit={crear}><input className="sdd-input" value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Nombre de la nueva área" required/><Button type="submit" icon="plus" disabled={ocupado || !nombre.trim()}>Crear área</Button></form>
+    <form className="admin-toolbar sdd-areas-toolbar" onSubmit={crear}>
+      <input ref={entrada} className="sdd-input" value={nombre} onChange={e => { setNombre(e.target.value); setError('') }} placeholder={elegida ? `Nombre de la subárea de ${elegida.nombre}` : 'Nombre de la nueva área'} maxLength={100}/>
+      <select className="sdd-select" value={padre} onChange={e => setPadre(e.target.value)} aria-label="Ubicación">
+        <option value="">Área principal</option>
+        {principales.map(a => <option key={a.id} value={a.id}>Subárea de {a.nombre}</option>)}
+      </select>
+      <Button type="submit" icon="plus" disabled={ocupado}>{padre ? 'Crear subárea' : 'Crear área'}</Button>
+    </form>
     <Alerta onClose={() => setError('')}>{error}</Alerta>
+    <p className="sdd-ayuda sdd-areas-ayuda">Quienes están en un área principal ven también las carpetas de sus subáreas; quienes están en una subárea solo ven las de su subárea. Se permite un nivel de subáreas.</p>
     <div className="admin-row permission-head sdd-fila-area"><span>Área</span><span>Usuarios activos</span><span>Estado</span><span>Acciones</span></div>
-    {lista.cargando ? <Cargando/> : lista.error ? <Alerta>{lista.error}</Alerta> : lista.datos?.results.length === 0 ? <p className="sdd-vacio">Aún no hay áreas.</p> : lista.datos?.results.map(a => <div className="admin-row permission-row sdd-fila-area" key={a.id}>
-      {editando?.id === a.id
-        ? <form className="sdd-acciones" onSubmit={e => { e.preventDefault(); void actualizar(a.id, { nombre: editando.nombre }) }}><input className="sdd-input" autoFocus value={editando.nombre} onChange={e => setEditando({ id: a.id, nombre: e.target.value })}/><Button type="submit" icon="check" disabled={ocupado}>Guardar</Button><Button variant="ghost" onClick={() => setEditando(null)}>Cancelar</Button></form>
-        : <strong className="admin-user"><Icon name="tag" size={16}/>{a.nombre}</strong>}
-      <span>{a.usuarios}</span>
-      <span className={a.activa ? 'active-user' : 'sdd-inactivo'}><i/>{a.activa ? 'Activa' : 'Desactivada'}</span>
-      <span className="sdd-acciones-fila">
-        <button title="Renombrar" onClick={() => setEditando({ id: a.id, nombre: a.nombre })}><Icon name="edit" size={15}/></button>
-        <button title={a.activa ? 'Desactivar (no se podrá asignar a nuevas personas)' : 'Activar'} onClick={() => void actualizar(a.id, { activa: !a.activa })}><Icon name={a.activa ? 'close' : 'check'} size={15}/></button>
-      </span>
-    </div>)}
+    {lista.cargando ? <Cargando/> : lista.error ? <Alerta>{lista.error}</Alerta> : todas.length === 0 ? <p className="sdd-vacio">Aún no hay áreas.</p> : ordenarAreas(todas).map(a => {
+      const esSub = !!a.padre && todas.some(p => p.id === a.padre)
+      return <div className={`admin-row permission-row sdd-fila-area ${esSub ? 'subarea' : ''}`} key={a.id}>
+        {editando?.id === a.id
+          ? <form className="sdd-acciones" onSubmit={e => { e.preventDefault(); void actualizar(a.id, { nombre: editando.nombre, ...(a.subareas ? {} : { padre: editando.padre ? Number(editando.padre) : null }) }) }}>
+            <input className="sdd-input" autoFocus value={editando.nombre} onChange={e => setEditando({ ...editando, nombre: e.target.value })}/>
+            {!a.subareas && <select className="sdd-select" value={editando.padre} onChange={e => setEditando({ ...editando, padre: e.target.value })} aria-label="Ubicación"><option value="">Área principal</option>{principales.filter(p => p.id !== a.id).map(p => <option key={p.id} value={p.id}>Subárea de {p.nombre}</option>)}</select>}
+            <Button type="submit" icon="check" disabled={ocupado}>Guardar</Button><Button variant="ghost" onClick={() => setEditando(null)}>Cancelar</Button></form>
+          : <strong className="admin-user">{esSub ? <span className="sdd-rama" aria-hidden>↳</span> : <Icon name="tag" size={16}/>}{a.nombre}{!esSub && a.subareas > 0 && <small className="sdd-ayuda">{a.subareas} {a.subareas === 1 ? 'subárea' : 'subáreas'}</small>}</strong>}
+        <span>{a.usuarios}</span>
+        <span className={a.activa ? 'active-user' : 'sdd-inactivo'}><i/>{a.activa ? 'Activa' : 'Desactivada'}</span>
+        <span className="sdd-acciones-fila">
+          {!a.padre && a.activa && <button title="Agregar subárea" onClick={() => agregarSubarea(a)}><Icon name="plus" size={15}/></button>}
+          <button title="Editar nombre y ubicación" onClick={() => setEditando({ id: a.id, nombre: a.nombre, padre: a.padre ? String(a.padre) : '' })}><Icon name="edit" size={15}/></button>
+          <button title={a.activa ? 'Desactivar (no se podrá asignar a nuevas personas)' : 'Activar'} onClick={() => void actualizar(a.id, { activa: !a.activa })}><Icon name={a.activa ? 'close' : 'check'} size={15}/></button>
+        </span>
+      </div>
+    })}
   </section>
 }
+
+/** S-162: cada área principal seguida de sus subáreas (orden alfabético). */
+function ordenarAreas<T extends { id: number; nombre: string; padre?: number | null }>(lista: T[]): T[] {
+  const porNombre = (x: T, y: T) => x.nombre.localeCompare(y.nombre, 'es')
+  const principales = lista.filter(a => !a.padre || !lista.some(p => p.id === a.padre)).sort(porNombre)
+  return principales.flatMap(p => [p, ...lista.filter(s => s.padre === p.id).sort(porNombre)])
+}
+const nombreArea = (a: { nombre: string; nombre_completo?: string }) => a.nombre_completo || a.nombre
 
 // --------------------------------------------------------- carpetas y acceso --
 /** Áreas efectivas de una carpeta (propias y de sus carpetas superiores) y si es compartida. */
@@ -308,7 +351,7 @@ function NodoAdmin({ n, todas, activa, onElegir }: { n: NodoCarpeta; todas: Carp
       <Icon name="folder" size={16}/><span>{n.nombre}</span>
       {n.compartida && <em className="compartida" title="Compartida: la ven todas las áreas">Compartida</em>}
       {!ef.areas && !ef.compartida && <em className="sin-acceso" title="Ningún área tiene acceso">Sin acceso</em>}
-      {!!n.areas?.length && <small>{n.areas.map(a => a.nombre).join(', ')}</small>}
+      {!!n.areas?.length && <small>{n.areas.map(nombreArea).join(', ')}</small>}
     </button>
     {n.hijos.length > 0 && <ul>{n.hijos.map(h => <NodoAdmin key={h.id} n={h} todas={todas} activa={activa} onElegir={onElegir}/>)}</ul>}
   </li>
@@ -375,11 +418,11 @@ function AccesoDeCarpeta({ carpeta, onGuardado }: { carpeta: number; onGuardado:
     </label>
     <div className="sdd-admin-areas">
       <h4>Áreas con acceso</h4>
-      {areas.cargando ? <Cargando/> : lista.length === 0 ? <p className="sdd-ayuda">Aún no hay áreas. Créalas en <strong>Áreas</strong>.</p> : lista.map(ar => {
+      {areas.cargando ? <Cargando/> : lista.length === 0 ? <p className="sdd-ayuda">Aún no hay áreas. Créalas en <strong>Áreas</strong>.</p> : ordenarAreas(lista).map(ar => {
         const desde = heredadas.get(ar.id)
         return <label key={ar.id} className={`sdd-check ${desde ? 'deshabilitado' : ''}`}>
           <input type="checkbox" checked={!!desde || marcadas.includes(ar.id)} disabled={!!desde} onChange={() => alternar(ar.id)}/>
-          <span>{ar.nombre}{!ar.activa && <small> (desactivada)</small>}{desde && <small> · heredada de «{desde.nombre}»</small>}</span>
+          <span>{nombreArea(ar)}{!ar.activa && <small> (desactivada)</small>}{desde && <small> · heredada de «{desde.nombre}»</small>}</span>
         </label>
       })}
     </div>
@@ -408,15 +451,19 @@ function CamposRegla({ requiere, tipo, aprobador, onChange, permitirSinRegla }: 
   </>
 }
 
+const PLANTILLAS: Record<Plantilla, string> = { OFICIO: 'Oficio', MEMORANDUM: 'Memorándum', CONTRATO: 'Contrato (con cabecera institucional)', RESOLUCION: 'Resolución (VISTOS, CONSIDERANDO y RESUELVO)', SIN_FORMATO: 'Sin formato' }
+
 function ModalCategoria({ categoria, onClose, onListo }: { categoria?: Categoria; onClose: () => void; onListo: (advertencias: string[]) => void }) {
   const [nombre, setNombre] = useState(categoria?.nombre ?? '')
   const [descripcion, setDescripcion] = useState(categoria?.descripcion ?? '')
   const [activa, setActiva] = useState(categoria?.activa ?? true)
+  const [plantilla, setPlantilla] = useState<Plantilla>(categoria?.plantilla ?? 'SIN_FORMATO')
+  const [feaOpcional, setFeaOpcional] = useState(categoria?.fea_opcional ?? false)
   const [regla, setRegla] = useState({ requiere: categoria ? categoria.requiere_aprobacion : false, tipo: categoria ? categoria.tipo_firma : 'SIN_FIRMA' as TipoFirma | null, aprobador: categoria?.aprobador ? String(categoria.aprobador.id) : '' })
   const { ocupado, error, ejecutar } = useAccion()
   const guardar = async (e: FormEvent) => {
     e.preventDefault()
-    const json = { nombre, descripcion, activa, requiere_aprobacion: regla.requiere, tipo_firma: regla.tipo, aprobador: regla.requiere && regla.aprobador ? Number(regla.aprobador) : null }
+    const json = { nombre, descripcion, activa, plantilla, fea_opcional: regla.tipo === 'FES' && feaOpcional, requiere_aprobacion: regla.requiere, tipo_firma: regla.tipo, aprobador: regla.requiere && regla.aprobador ? Number(regla.aprobador) : null }
     let r: { advertencias: string[] } | null = null
     if (await ejecutar(async () => { r = await api(categoria ? `/categorias/${categoria.id}/` : '/categorias/', { method: categoria ? 'PATCH' : 'POST', json }) })) onListo(r!.advertencias ?? [])
   }
@@ -426,6 +473,8 @@ function ModalCategoria({ categoria, onClose, onListo }: { categoria?: Categoria
       <label className="sdd-campo"><span>Nombre *</span><input value={nombre} onChange={e => setNombre(e.target.value)} required/></label>
       <label className="sdd-campo"><span>Descripción</span><input value={descripcion} onChange={e => setDescripcion(e.target.value)}/></label>
       <CamposRegla requiere={regla.requiere} tipo={regla.tipo} aprobador={regla.aprobador} permitirSinRegla onChange={c => setRegla(r => ({ ...r, ...c }))}/>
+      {regla.tipo === 'FES' && <label className="sdd-check"><input type="checkbox" checked={feaOpcional} onChange={e => setFeaOpcional(e.target.checked)}/>FEA opcional: quien crea o sube el documento puede elegir firmarlo con FEA</label>}
+      <label className="sdd-campo"><span>Plantilla en «Crear archivo»</span><select value={plantilla} onChange={e => setPlantilla(e.target.value as Plantilla)}>{Object.entries(PLANTILLAS).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select><small className="sdd-ayuda">Diseño del PDF que se genera al redactar un documento de esta categoría.</small></label>
       <label className="sdd-check"><input type="checkbox" checked={activa} onChange={e => setActiva(e.target.checked)}/>Activa (se puede elegir al subir documentos)</label>
     </form>
   </Modal>
@@ -450,7 +499,7 @@ function ReglasCategoria() {
     <div className="rules-row rules-head sdd-sin-aprobacion"><span>Categoría</span><span>Firma</span><span>Última modificación</span><i/></div>
     {lista.cargando ? <Cargando/> : lista.error ? <Alerta>{lista.error}</Alerta> : lista.datos?.results.map(c => <div className="rules-row sdd-sin-aprobacion" key={c.id}>
       <strong><Icon name="tag" size={16}/>{c.nombre}{!c.activa && <Status>Inactiva</Status>}</strong>
-      <span>{c.tiene_regla && c.tipo_firma ? TIPOS_FIRMA[c.tipo_firma].replace('Firma electrónica ', '') : 'Según carpeta'}</span>
+      <span>{c.tiene_regla && c.tipo_firma ? TIPOS_FIRMA[c.tipo_firma].replace('Firma electrónica ', '') : 'Según carpeta'}{c.fea_opcional && ' · FEA opcional'}<small className="sdd-ayuda"> {PLANTILLAS[c.plantilla]}</small></span>
       <span>{fechaHora(c.fecha_actualizacion)}</span>
       <span className="sdd-acciones-fila"><button title="Editar" onClick={() => setModal({ c })}><Icon name="edit" size={15}/></button><button title="Historial de cambios" onClick={() => setHistorial(c)}><Icon name="clock" size={15}/></button></span>
     </div>)}

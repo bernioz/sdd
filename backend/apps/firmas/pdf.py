@@ -16,6 +16,7 @@ import io
 import math
 from dataclasses import dataclass
 from datetime import datetime
+from types import SimpleNamespace
 
 import pikepdf
 from django.utils import timezone
@@ -37,6 +38,10 @@ ALTO_TIMBRE = 27 * mm
 # Posición por defecto en PDFs subidos: última página, abajo a la derecha, sobre la leyenda.
 MARGEN_DERECHO_TIMBRE = 18 * mm
 ALTURA_TIMBRE_POR_DEFECTO = 16 * mm
+# S-156: con varias firmas en el mismo PDF, cada leyenda va sobre la anterior.
+PASO_LEYENDA = 24
+MARGEN_IZQUIERDO_TIMBRE = 18 * mm
+SEPARACION_TIMBRES = 5 * mm
 
 
 class ErrorPDF(Exception):
@@ -59,6 +64,7 @@ class DatosFirma:
     sha256_sellado: str = ""
     firmante_cargo: str = ""
     zona_firma: dict | None = None
+    firmas_anteriores: int = 0  # S-156: timbres que ya trae el PDF (la leyenda va sobre las suyas)
 
     @property
     def fecha_texto(self):
@@ -152,17 +158,17 @@ def _leyenda(datos):
             f"· Código de verificación: {datos.codigo_verificacion}")
 
 
-def _dibujar_leyenda(c, ancho, texto):
+def _dibujar_leyenda(c, ancho, texto, base=0):
     """Franja al borde inferior, por debajo del pie del oficio (que está a 10-14 mm)."""
     tamano = 6.5 if ancho >= 400 else 5
     lineas = simpleSplit(texto, "Helvetica", tamano, ancho - 24)
     alto = 4 + len(lineas) * (tamano + 1.5)
     c.setFillColor(colors.Color(1, 1, 1, alpha=0.9))
-    c.rect(0, 0, ancho, alto + 4, fill=1, stroke=0)
+    c.rect(0, base, ancho, alto + 4, fill=1, stroke=0)
     c.setFillColor(CELESTE_SELLO)
     c.setFont("Helvetica", tamano)
     for i, linea in enumerate(reversed(lineas)):
-        c.drawCentredString(ancho / 2, 5 + i * (tamano + 1.5), linea)
+        c.drawCentredString(ancho / 2, base + 5 + i * (tamano + 1.5), linea)
 
 
 def _dibujar_timbre(c, zona, datos):
@@ -196,7 +202,7 @@ def _dibujar_timbre(c, zona, datos):
 def _capa(ancho, alto, datos, zona=None):
     salida = io.BytesIO()
     c = canvas.Canvas(salida, pagesize=(ancho, alto))
-    _dibujar_leyenda(c, ancho, _leyenda(datos))
+    _dibujar_leyenda(c, ancho, _leyenda(datos), datos.firmas_anteriores * PASO_LEYENDA)
     if zona:
         _dibujar_timbre(c, zona, datos)
     c.showPage()
@@ -205,8 +211,61 @@ def _capa(ancho, alto, datos, zona=None):
 
 
 def _caja(pagina):
-    """Área en la que se dibuja la capa (la misma que usa `sellar`)."""
+    """Área en la que se dibuja la capa (la misma que usa `sellar`), en el espacio SIN rotar."""
     return pikepdf.Rectangle(pagina.trimbox if "/TrimBox" in pagina.obj else pagina.mediabox)
+
+
+def _rotacion(pagina):
+    """Giro con que se muestra la página (/Rotate, también heredado del árbol de páginas): 0, 90, 180 o 270."""
+    obj = pagina.obj
+    for _ in range(32):  # el árbol de páginas es poco profundo; se corta ante ciclos
+        if obj is None:
+            break
+        if "/Rotate" in obj:
+            try:
+                giro = int(obj.Rotate) % 360
+            except (TypeError, ValueError):
+                return 0
+            return giro if giro in (0, 90, 180, 270) else 0
+        obj = obj.get("/Parent")
+    return 0
+
+
+def _vista(pagina):
+    """
+    S-163: tamaño de la página TAL COMO SE VE (con /Rotate 90 o 270, ancho y alto se
+    intercambian). Las zonas del timbre y la leyenda se miden en este espacio, el mismo
+    de la vista previa (pdfium dibuja la página girada).
+    """
+    caja = _caja(pagina)
+    ancho, alto = float(caja.width), float(caja.height)
+    if _rotacion(pagina) in (90, 270):
+        ancho, alto = alto, ancho
+    return SimpleNamespace(width=ancho, height=alto)
+
+
+def _matriz_vista(pagina):
+    """Matriz que lleva coordenadas de la página vista (origen abajo a la izquierda) al espacio sin rotar."""
+    caja = _caja(pagina)
+    x0, y0, ancho, alto = float(caja.lower_left[0]), float(caja.lower_left[1]), float(caja.width), float(caja.height)
+    return {
+        0: (1, 0, 0, 1, x0, y0),
+        90: (0, 1, -1, 0, x0 + ancho, y0),
+        180: (-1, 0, 0, -1, x0 + ancho, y0 + alto),
+        270: (0, -1, 1, 0, x0, y0 + alto),
+    }[_rotacion(pagina)]
+
+
+def _superponer(pdf, pagina, capa):
+    """Dibuja `capa` (hecha al tamaño de la página vista) sobre la página, respetando su giro."""
+    if _rotacion(pagina) == 0:
+        pagina.add_overlay(capa.pages[0], _caja(pagina))
+        return
+    forma = pdf.copy_foreign(capa.pages[0].as_form_xobject())
+    nombre = pagina.add_resource(forma, pikepdf.Name.XObject, prefix="SddCapa")
+    matriz = " ".join(f"{v:.4f}" for v in _matriz_vista(pagina))
+    pagina.contents_add(pikepdf.Stream(pdf, b"q\n"), prepend=True)
+    pagina.contents_add(pikepdf.Stream(pdf, f"Q\nq {matriz} cm {nombre} Do Q\n".encode()))
 
 
 def _zona_valida(zona, pdf):
@@ -218,7 +277,7 @@ def _zona_valida(zona, pdf):
         return None
     if not all(map(math.isfinite, (x, y, ancho, alto))) or not 0 <= pagina < len(pdf.pages):
         return None
-    caja = _caja(pdf.pages[pagina])
+    caja = _vista(pdf.pages[pagina])
     tolerancia = 0.5  # redondeos del navegador
     if ancho <= 0 or alto <= 0 or x < -tolerancia or y < -tolerancia             or x + ancho > caja.width + tolerancia or y + alto > caja.height + tolerancia:
         return None
@@ -244,12 +303,12 @@ def sellar(original: bytes, datos: DatosFirma) -> bytes:
         zona = _zona_valida(datos.zona_firma, pdf) if datos.zona_firma else None
         capas = {}
         for indice, pagina in enumerate(pdf.pages):
-            caja = _caja(pagina)
+            vista = _vista(pagina)
             con_timbre = zona is not None and zona["pagina"] == indice
-            clave = (round(caja.width, 2), round(caja.height, 2), con_timbre)
+            clave = (round(vista.width, 2), round(vista.height, 2), con_timbre)
             if clave not in capas:
-                capas[clave] = pikepdf.open(io.BytesIO(_capa(caja.width, caja.height, datos, zona if con_timbre else None)))
-            pagina.add_overlay(capas[clave].pages[0], caja)
+                capas[clave] = pikepdf.open(io.BytesIO(_capa(vista.width, vista.height, datos, zona if con_timbre else None)))
+            _superponer(pdf, pagina, capas[clave])
 
         pdf.docinfo["/SDDCodigoVerificacion"] = datos.codigo_verificacion
         pdf.docinfo["/SDDSha256Original"] = datos.sha256_original
@@ -264,7 +323,7 @@ def paginas(original: bytes) -> list[dict]:
     """Tamaño (en puntos) de cada página, para la vista previa del timbre."""
     pdf = _abrir(original)
     with pdf:
-        return [{"ancho": float(_caja(p).width), "alto": float(_caja(p).height)} for p in pdf.pages]
+        return [{"ancho": _vista(p).width, "alto": _vista(p).height} for p in pdf.pages]
 
 
 def zona_timbre(original: bytes, zona_version=None) -> dict:
@@ -283,11 +342,41 @@ def zona_timbre(original: bytes, zona_version=None) -> dict:
             return {"pagina": zona["pagina"], "x": zona["x"] + (zona["ancho"] - ancho) / 2, "y": zona["y"],
                     "ancho": ancho, "alto": zona["alto"]}
         indice = len(pdf.pages) - 1
-        caja = _caja(pdf.pages[indice])
+        caja = _vista(pdf.pages[indice])
         ancho, alto = min(ANCHO_TIMBRE, float(caja.width)), min(ALTO_TIMBRE, float(caja.height))
         x = max(0.0, float(caja.width) - MARGEN_DERECHO_TIMBRE - ancho)
         y = min(ALTURA_TIMBRE_POR_DEFECTO, max(0.0, float(caja.height) - alto))
         return {"pagina": indice, "x": x, "y": y, "ancho": ancho, "alto": alto}
+
+
+def franja_leyendas(total_firmas: int) -> float:
+    """Alto que ocupan al pie las leyendas de `total_firmas` firmas apiladas (S-156)."""
+    return total_firmas * PASO_LEYENDA + 6
+
+
+def zona_timbre_previo(original: bytes, indice: int, total: int | None = None) -> dict:
+    """
+    Posición por defecto del timbre de un firmante previo (S-156): última página,
+    abajo desde la izquierda, dos por fila, SIEMPRE sobre la franja que ocuparán
+    las leyendas de todas las firmas (`total`), para que ninguna leyenda tape un
+    timbre. No usa la zona del oficio: esa queda para el Firmante FEA.
+    """
+    pdf = _abrir(original)
+    with pdf:
+        if len(pdf.pages) == 0:
+            raise ErrorPDF("El PDF no tiene páginas.")
+        pagina = len(pdf.pages) - 1
+        caja = _vista(pdf.pages[pagina])
+        ancho_pag, alto_pag = float(caja.width), float(caja.height)
+        ancho, alto = min(ANCHO_TIMBRE, ancho_pag), min(ALTO_TIMBRE, alto_pag)
+        columna, fila = indice % 2, indice // 2
+        x = MARGEN_IZQUIERDO_TIMBRE + columna * (ancho + SEPARACION_TIMBRES)
+        if x + ancho > ancho_pag:
+            x = max(0.0, ancho_pag - ancho)
+        franja = franja_leyendas(max(total or 0, indice + 1))
+        y = max(ALTURA_TIMBRE_POR_DEFECTO, franja) + fila * (alto + SEPARACION_TIMBRES)
+        y = min(y, max(0.0, alto_pag - alto))
+        return {"pagina": pagina, "x": x, "y": y, "ancho": ancho, "alto": alto}
 
 
 def zona_elegida(original: bytes, pagina, x, y) -> dict:
@@ -295,7 +384,7 @@ def zona_elegida(original: bytes, pagina, x, y) -> dict:
     pdf = _abrir(original)
     with pdf:
         try:
-            caja = _caja(pdf.pages[int(pagina)]) if 0 <= int(pagina) < len(pdf.pages) else None
+            caja = _vista(pdf.pages[int(pagina)]) if 0 <= int(pagina) < len(pdf.pages) else None
         except (TypeError, ValueError):
             caja = None
         if caja is None:

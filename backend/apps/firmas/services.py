@@ -46,7 +46,8 @@ from .models import (
     MetodoVerificacion,
     SolicitudFirma,
 )
-from .reglas import exigir_puede_firmar
+from . import previos as firmas_previas
+from .reglas import exigir_puede_firmar, tipo_firma_de
 
 logger = logging.getLogger(__name__)
 E = EstadoSolicitudFirma
@@ -92,24 +93,25 @@ def enmascarar(correo):
     return f"{usuario[:2]}{'*' * max(len(usuario) - 2, 1)}@{dominio}"
 
 
-def resumen(documento):
+def resumen(documento, usuario=None):
     """Lo que se muestra antes de firmar (CU-03 paso 3)."""
     version = documento.version_actual
+    previo = usuario is not None and firmas_previas.es_previo_pendiente(usuario, documento)
     return {
         "documento_id": documento.pk,
         "titulo": documento.titulo,
         "version": version.numero,
         "nombre_archivo": version.nombre_original,
-        "tipo_firma": version.tipo_firma,
-        "firmante": version.firmante.nombre_completo if version.firmante else None,
+        "tipo_firma": TipoFirma.FES if previo else version.tipo_firma,
+        "firmante": usuario.nombre_completo if previo else (version.firmante.nombre_completo if version.firmante else None),
     }
 
 
 def _validar_firmable(usuario, documento):
     """Reglas del servidor para cualquier paso de la firma FES."""
-    exigir_puede_firmar(usuario, documento)  # Por firmar, firmante asignado, no autor, con permiso
+    exigir_puede_firmar(usuario, documento)  # Por firmar (o firmante previo, S-156), no autor, con permiso
     version = documento.version_actual
-    if version.tipo_firma != TipoFirma.FES:
+    if tipo_firma_de(usuario, documento) != TipoFirma.FES:
         raise Conflicto(
             "Este documento exige firma avanzada (FEA): usa «Firmar con FEA».",
             codigo="requiere_fea",
@@ -211,7 +213,7 @@ def iniciar_firma(ctx, documento):
                 "No se pudo enviar el código a tu correo. Inténtalo de nuevo en unos minutos.",
                 codigo="correo_no_enviado", status_code=503,
             ) from exc
-    return solicitud, resumen(doc)
+    return solicitud, resumen(doc, ctx.actor)
 
 
 # ---------------------------------------------------------------- paso 2 --
@@ -287,7 +289,7 @@ def verificar_codigo(ctx, solicitud_id, codigo):
                     "token_confirmacion": token,
                     "expira": solicitud.token_expira,
                     "pregunta": PREGUNTA_CONFIRMACION,
-                    "resumen": resumen(doc),
+                    "resumen": resumen(doc, ctx.actor),
                 }
     if error is not None:  # fuera de la transacción: el intento fallido ya quedó guardado
         raise error
@@ -364,11 +366,67 @@ def _original_verificado(version):
     return original
 
 
-def _zona_del_timbre(version, original, timbre):
+def pdf_para_firmar(version):
+    """
+    Bytes sobre los que se firma: el original o, si ya firmaron firmantes
+    previos (S-156), el PDF con sus timbres. Ambos se verifican antes.
+    """
+    original = _original_verificado(version)
+    if version.firmada or not version.archivo_sellado:
+        return original
+    almacen = almacenamiento_privado()
+    contenido = None
+    if almacen.exists(version.archivo_sellado.name):
+        with open(almacen.path(version.archivo_sellado.name), "rb") as f:
+            contenido = f.read()
+    if contenido is None or hashlib.sha256(contenido).hexdigest() != version.sha256_sellado:
+        logger.critical("Integridad ALTERADA en el PDF con firmas previas de la versión %s", version.pk)
+        raise ErrorNegocio(
+            "El PDF con las firmas anteriores no coincide con el registrado y no se puede firmar. "
+            "Avisa a un administrador.",
+            codigo="archivo_alterado", status_code=409,
+        )
+    return contenido
+
+
+def _firmas_anteriores(version):
+    return version.firmas.count() if not version.firmada else 0
+
+
+def _leyendas_reservadas(version):
+    """
+    S-156/S-158: con firmantes previos, el pie queda reservado para las leyendas
+    de todas las firmas que llevará el PDF: una por firmante previo y, con FES,
+    la del firmante final (la FEA no agrega leyenda). 0 si no hay previos.
+    """
+    previos = version.firmantes_previos.count()
+    if not previos:
+        return 0
+    return previos + (1 if version.tipo_firma == TipoFirma.FES else 0)
+
+
+def _zona_del_timbre(version, original, timbre, previo=False):
+    total = _leyendas_reservadas(version)
     try:
         if timbre:
-            return pdf.zona_elegida(original, timbre.get("pagina"), timbre.get("x"), timbre.get("y"))
-        return pdf.zona_timbre(original, version.zona_firma)
+            zona = pdf.zona_elegida(original, timbre.get("pagina"), timbre.get("x"), timbre.get("y"))
+            franja = pdf.franja_leyendas(total)
+            if total and zona["y"] < franja:
+                # S-156: un timbre dentro de la franja de leyendas quedaría tapado por las firmas siguientes.
+                raise ErrorNegocio(
+                    "El timbre no puede ir tan abajo: ese espacio queda reservado para las leyendas de las firmas. "
+                    "Súbelo un poco.", codigo="timbre_invalido", detalles={"y_minima": franja},
+                )
+            return zona
+        if previo:  # S-156: los timbres previos no van sobre el nombre del Firmante FEA
+            return pdf.zona_timbre_previo(original, _firmas_anteriores(version), total)
+        if total and not version.zona_firma:
+            # S-158: FES final en un PDF subido: junto a los timbres previos (siguiente casilla), sin taparlos.
+            return pdf.zona_timbre_previo(original, version.firmantes_previos.count(), total)
+        zona = pdf.zona_timbre(original, version.zona_firma)
+        if total:  # el timbre final tampoco queda bajo las leyendas
+            zona["y"] = max(zona["y"], pdf.franja_leyendas(total))
+        return zona
     except pdf.ErrorPDF as exc:
         raise ErrorNegocio(str(exc), codigo="timbre_invalido" if timbre else "pdf_no_sellable", status_code=400 if timbre else 422) from exc
 
@@ -377,27 +435,35 @@ def vista_timbre(ctx, documento):
     """Datos para ubicar el timbre antes de firmar: tamaño de las páginas y posición por defecto."""
     _validar_firmable(ctx.actor, documento)
     version = documento.version_actual
-    original = _original_verificado(version)
+    base = pdf_para_firmar(version)
+    previo = firmas_previas.es_previo_pendiente(ctx.actor, documento)
     try:
-        paginas = pdf.paginas(original)
+        paginas = pdf.paginas(base)
     except pdf.ErrorPDF as exc:
         raise ErrorNegocio(str(exc), codigo="pdf_no_sellable", status_code=422) from exc
-    return {"version": version.numero, "paginas": paginas, "zona": _zona_del_timbre(version, original, None)}
+    # S-156: con firmantes previos, el pie queda reservado para las leyendas de todas las firmas.
+    total = _leyendas_reservadas(version)
+    y_minima = pdf.franja_leyendas(total) if total else 0
+    return {"version": version.numero, "paginas": paginas, "zona": _zona_del_timbre(version, base, None, previo),
+            "y_minima": y_minima}
 
 
 def imagen_pagina(ctx, documento, indice):
     """PNG de una página del documento por firmar (solo para el firmante designado)."""
     _validar_firmable(ctx.actor, documento)
-    original = _original_verificado(documento.version_actual)
+    base = pdf_para_firmar(documento.version_actual)  # S-156: con los timbres que ya tiene
     try:
-        return pdf.imagen_pagina(original, indice)
+        return pdf.imagen_pagina(base, indice)
     except pdf.ErrorPDF as exc:
         raise ErrorNegocio(str(exc), codigo="pagina_invalida", status_code=404) from exc
 
 
 def _firmar(ctx, doc, solicitud, almacen, escritos, timbre=None):
     version = VersionDocumento.objects.get(pk=doc.version_actual_id)
-    original = _original_verificado(version)
+    previo = firmas_previas.es_previo_pendiente(ctx.actor, doc)  # S-156: firma parcial, el flujo sigue
+    original = pdf_para_firmar(version)
+    tipo_firma = TipoFirma.FES if previo else version.tipo_firma
+    anteriores = _firmas_anteriores(version)
 
     fecha = timezone.now()
     codigo = _codigo_verificacion()
@@ -405,10 +471,10 @@ def _firmar(ctx, doc, solicitud, almacen, escritos, timbre=None):
         titulo=doc.titulo, numero_version=version.numero, nombre_original=version.nombre_original,
         firmante_nombre=ctx.actor.nombre_completo, firmante_correo=solicitud.correo, fecha=fecha,
         ip=ctx.ip or "", metodo=MetodoVerificacion.CODIGO_CORREO.label + " + doble factor de la sesión",
-        tipo_firma=version.tipo_firma, sha256_original=version.sha256, codigo_verificacion=codigo,
-        firmante_cargo=ctx.actor.cargo,
+        tipo_firma=tipo_firma, sha256_original=version.sha256, codigo_verificacion=codigo,
+        firmante_cargo=ctx.actor.cargo, firmas_anteriores=anteriores,
     )
-    datos.zona_firma = _zona_del_timbre(version, original, timbre)
+    datos.zona_firma = _zona_del_timbre(version, original, timbre, previo)
     try:
         sellado = pdf.sellar(original, datos)
     except pdf.ErrorPDF as exc:
@@ -426,24 +492,41 @@ def _firmar(ctx, doc, solicitud, almacen, escritos, timbre=None):
     nombre_comprobante = _guardar(almacen, "comprobantes", comprobante, escritos)
 
     firma = Firma.objects.create(
-        documento=doc, version=version, firmante=ctx.actor, cargo_firmante=ctx.actor.cargo, solicitud=solicitud, tipo_firma=version.tipo_firma,
+        documento=doc, version=version, firmante=ctx.actor, cargo_firmante=ctx.actor.cargo, solicitud=solicitud, tipo_firma=tipo_firma,
         metodo=MetodoVerificacion.CODIGO_CORREO, correo_verificacion=solicitud.correo, fecha=fecha, ip=ctx.ip,
         user_agent=(ctx.user_agent or "")[:500], sha256_original=version.sha256,
         sha256_sellado=datos.sha256_sellado, codigo_verificacion=codigo, comprobante=nombre_comprobante,
         sha256_comprobante=hashlib.sha256(comprobante).hexdigest(), zona_timbre=datos.zona_firma,
+        archivo_sellado=nombre_sellado, sha256_entrada=hashlib.sha256(original).hexdigest(),
     )
+    _cerrar(solicitud, E.FIRMADA)
+    datos_evento = {
+        "firma_id": firma.pk, "version": version.numero, "tipo_firma": tipo_firma,
+        "metodo": firma.metodo, "sha256_original": firma.sha256_original, "sha256_entrada": firma.sha256_entrada,
+        "sha256_sellado": firma.sha256_sellado, "codigo_verificacion": codigo,
+        "timbre": {**datos.zona_firma, "movido": bool(timbre)},
+    }
+    if previo:
+        # La versión aún no queda firmada: se guarda el PDF con este timbre para el siguiente firmante.
+        VersionDocumento.objects.filter(pk=version.pk).update(
+            archivo_sellado=nombre_sellado, sha256_sellado=datos.sha256_sellado
+        )
+        faltan = firmas_previas.pendientes(version)
+        registrar_evento(ctx, acciones.FIRMA_PREVIA, doc, {**datos_evento, "faltan": [u.pk for u in faltan]})
+        eventos.notificar(
+            eventos.FIRMA_PREVIA, [doc.autor, version.creada_por], documento=doc,
+            datos={"firma_id": firma.pk, "firmante": ctx.actor.nombre_completo, "faltan": len(faltan)},
+        )
+        if not faltan:  # firmaron todos: ahora lo revisa y firma el Firmante FEA
+            from apps.documentos.avisos import avisar_responsables
+
+            avisar_responsables(doc)
+        return firma
     # Desde aquí la fila de la versión queda bloqueada por el trigger (RN-06).
     VersionDocumento.objects.filter(pk=version.pk).update(
         firmada=True, archivo_sellado=nombre_sellado, sha256_sellado=datos.sha256_sellado
     )
-    _cerrar(solicitud, E.FIRMADA)
-    registrar_evento(
-        ctx, acciones.DOCUMENTO_FIRMADO, doc,
-        {"firma_id": firma.pk, "version": version.numero, "tipo_firma": version.tipo_firma,
-         "metodo": firma.metodo, "sha256_original": firma.sha256_original,
-         "sha256_sellado": firma.sha256_sellado, "codigo_verificacion": codigo,
-         "timbre": {**datos.zona_firma, "movido": bool(timbre)}},
-    )
+    registrar_evento(ctx, acciones.DOCUMENTO_FIRMADO, doc, datos_evento)
     doc = transicionar(ctx, doc, Estado.FIRMADO, motivo="Firma electrónica simple.", datos={"firma_id": firma.pk})
     eventos.notificar(
         eventos.DOCUMENTO_FIRMADO, [doc.autor, version.creada_por], documento=doc,
@@ -472,7 +555,11 @@ def estado_integridad(firma):
     """Recalcula las huellas del original, del PDF sellado y del comprobante."""
     version = firma.version
     original = _hash_archivo(version.archivo.name)
-    sellado = _hash_archivo(version.archivo_sellado.name if version.archivo_sellado else None)
+    # S-156: cada firma guarda su propio PDF; las antiguas usan el sellado de la versión.
+    archivo = firma.archivo_sellado.name if firma.archivo_sellado else (
+        version.archivo_sellado.name if version.archivo_sellado else None
+    )
+    sellado = _hash_archivo(archivo)
     comprobante_ = _hash_archivo(firma.comprobante.name)
     detalle = {
         "original": {"registrado": firma.sha256_original, "actual": original},

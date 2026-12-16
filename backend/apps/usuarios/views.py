@@ -13,6 +13,7 @@ from apps.core.errores import SinPermiso
 from . import services
 from .models import Area, DesignacionFirmanteFEA, Usuario
 from .serializers import (
+    PendientesUsuarioSerializer,
     AreaEntradaSerializer,
     AreaSerializer,
     DesignarFirmanteFEASerializer,
@@ -27,7 +28,7 @@ from .serializers import (
 
 
 def usuarios_anotados():
-    return Usuario.objects.select_related("area")
+    return Usuario.objects.select_related("area__padre")
 
 
 class UsuarioFilter(django_filters.FilterSet):
@@ -76,6 +77,11 @@ class UsuarioViewSet(
             Contexto.desde_request(request), self.get_object(), **entrada.validated_data
         )
         return self._respuesta(usuario)
+
+    @extend_schema(responses=PendientesUsuarioSerializer, summary="Documentos que esperan a este usuario (V-06)")
+    @action(detail=True, methods=["get"])
+    def pendientes(self, request, pk=None):
+        return Response(PendientesUsuarioSerializer(services.pendientes_del_usuario(self.get_object())).data)
 
     @extend_schema(request=MotivoSerializer, responses=UsuarioSerializer)
     @action(detail=True, methods=["post"])
@@ -155,13 +161,20 @@ class AreaViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gen
     serializer_class = AreaSerializer
     search_fields = ["nombre"]
     ordering_fields = ["nombre"]
-    filterset_fields = ["activa"]
+    filterset_fields = ["activa", "padre"]
 
     def get_permissions(self):
         return [EsAdministrador()] if self.action in ("create", "partial_update") else [PuedeVerDirectorio()]
 
     def get_queryset(self):
-        return Area.objects.annotate(total_usuarios=Count("usuarios", filter=Q(usuarios__is_active=True))).order_by("nombre")
+        return (
+            Area.objects.select_related("padre")
+            .annotate(
+                total_usuarios=Count("usuarios", filter=Q(usuarios__is_active=True), distinct=True),
+                total_subareas=Count("subareas", distinct=True),
+            )
+            .order_by("nombre")
+        )
 
     def _respuesta(self, area, status_code=status.HTTP_200_OK):
         return Response(AreaSerializer(self.get_queryset().get(pk=area.pk)).data, status=status_code)
@@ -170,7 +183,10 @@ class AreaViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gen
     def create(self, request, *args, **kwargs):
         entrada = AreaEntradaSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
-        area = services.crear_area(Contexto.desde_request(request), nombre=entrada.validated_data.get("nombre", ""))
+        area = services.crear_area(
+            Contexto.desde_request(request), nombre=entrada.validated_data.get("nombre", ""),
+            padre=entrada.validated_data.get("padre"),
+        )
         return self._respuesta(area, status.HTTP_201_CREATED)
 
     @extend_schema(request=AreaEntradaSerializer, responses=AreaSerializer, summary="Renombrar o activar/desactivar un área")
@@ -212,4 +228,4 @@ class DirectorioViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     ordering_fields = ["nombre", "apellidos", "email", "area__nombre"]
 
     def get_queryset(self):
-        return Usuario.objects.select_related("area").order_by("nombre", "apellidos", "pk")
+        return Usuario.objects.select_related("area__padre").order_by("nombre", "apellidos", "pk")

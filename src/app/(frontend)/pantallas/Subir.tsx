@@ -29,6 +29,47 @@ export function SelectorFirmante({ valor, onChange, excluir }: { valor: string; 
   </select>
 }
 
+/**
+ * «Firmantes FES previos» (S-156, S-158): firman en cualquier orden antes del
+ * firmante final (el Firmante FEA designado o, con FES, el de «Enviar a firmar a»).
+ * Se guarda el orden elegido.
+ */
+export function SelectorFirmantesPrevios({ valor, onChange, excluir = [], tipo = 'FEA' }: { valor: number[]; onChange: (v: number[]) => void; excluir?: number[]; tipo?: string }) {
+  const fea = tipo === 'FEA'
+  const firmantes = useCarga(() => api<UsuarioResumen[]>('/firmantes-disponibles/', { query: fea ? { previos: 1 } : {} }), [fea])
+  const todos = firmantes.datos ?? []
+  const porId = new Map(todos.map(f => [f.id, f]))
+  const opciones = todos.filter(f => !excluir.includes(f.id) && !valor.includes(f.id))
+  const final = fea ? 'el Firmante FEA' : 'el firmante asignado' 
+  return <div className="sdd-previos">
+    {valor.map((id, i) => {
+      const f = porId.get(id)
+      return <div className="sdd-previo" key={id}>
+        <span className="sdd-previo-num">{i + 1}</span>
+        <span className="sdd-previo-nombre"><strong>{f?.nombre_completo ?? `Usuario #${id}`}</strong>{f && <small>{f.email}</small>}</span>
+        <Button variant="secondary" icon="close" onClick={() => onChange(valor.filter(x => x !== id))}>Quitar</Button>
+      </div>
+    })}
+    <select value="" onChange={e => { const id = Number(e.target.value); if (id) onChange([...valor, id]) }} disabled={!opciones.length}>
+      <option value="">{firmantes.cargando ? 'Cargando...' : opciones.length ? (valor.length ? 'Agregar otro firmante FES' : 'Agregar firmante FES (opcional)') : 'No hay más firmantes disponibles'}</option>
+      {opciones.map(f => <option key={f.id} value={f.id}>{f.nombre_completo} · {f.email}</option>)}
+    </select>
+    <small className="sdd-ayuda">{valor.length
+      ? `Firman en cualquier orden. Cuando hayan firmado todos, el documento llega a ${final} para su revisión y firma final.`
+      : `Si el documento necesita la firma de otras jefaturas antes de ${final}, agrégalas aquí.`}</small>
+  </div>
+}
+
+/** S-159: en categorías con «FEA opcional», quien crea o sube el documento elige FES (por defecto) o FEA. */
+export function EleccionFirma({ fea, onChange }: { fea: boolean; onChange: (fea: boolean) => void }) {
+  return <div className="sdd-eleccion-firma" role="radiogroup" aria-label="Tipo de firma">
+    <button type="button" role="radio" aria-checked={!fea} className={!fea ? 'activa' : ''} onClick={() => onChange(false)}>
+      <strong>Firma simple (FES)</strong><small>Eliges a quién se envía a firmar.</small></button>
+    <button type="button" role="radio" aria-checked={fea} className={fea ? 'activa' : ''} onClick={() => onChange(true)}>
+      <strong>Firma avanzada (FEA)</strong><small>Firma al final el Firmante FEA designado.</small></button>
+  </div>
+}
+
 export function Subir() {
   const { usuario, ruta, abrirDocumento, ir, refrescarPanel } = useApp()
   const [archivo, setArchivo] = useState<File | null>(null)
@@ -36,6 +77,8 @@ export function Subir() {
   const [carpeta, setCarpeta] = useState(ruta.carpetaId ? String(ruta.carpetaId) : '')
   const [categoria, setCategoria] = useState('')
   const [firmante, setFirmante] = useState('')
+  const [previos, setPrevios] = useState<number[]>([])
+  const [firmaFea, setFirmaFea] = useState(false)
   const [visibilidad, setVisibilidad] = useState<'PUBLICO' | 'RESTRINGIDO'>('PUBLICO')
   const [etiquetas, setEtiquetas] = useState<string[]>([])
   const [vence, setVence] = useState('')
@@ -53,11 +96,12 @@ export function Subir() {
 
   const [flujo, setFlujo] = useState<ResumenFlujo | null>(null)
   const [errorFlujo, setErrorFlujo] = useState('')
+  useEffect(() => { setFirmaFea(false) }, [categoria])
   useEffect(() => {
-    setFlujo(null); setErrorFlujo('')
-    if (!categoria || !carpeta) return
-    api<ResumenFlujo>(`/categorias/${categoria}/resumen-flujo/`, { query: { carpeta } }).then(setFlujo).catch(e => setErrorFlujo(mensajeDe(e)))
-  }, [categoria, carpeta])
+    setErrorFlujo('')
+    if (!categoria || !carpeta) return setFlujo(null)
+    api<ResumenFlujo>(`/categorias/${categoria}/resumen-flujo/`, { query: { carpeta, firma: firmaFea ? 'FEA' : undefined } }).then(setFlujo).catch(e => { setFlujo(null); setErrorFlujo(mensajeDe(e)) })
+  }, [categoria, carpeta, firmaFea])
 
   const elegirArchivo = (f?: File | null) => {
     if (!f) return
@@ -78,7 +122,9 @@ export function Subir() {
     etiquetas.forEach(t => form.append('etiquetas', t))
     if (vence) form.append('fecha_vencimiento', vence)
     form.append('visibilidad', visibilidad)
+    if (flujo?.fea_opcional) form.append('tipo_firma', firmaFea ? 'FEA' : 'FES')
     if (flujo?.tipo_firma === 'FES' && firmante) form.append('firmante', firmante)
+    if (flujo && flujo.tipo_firma !== 'SIN_FIRMA') previos.filter(id => String(id) !== firmante || flujo.tipo_firma === 'FEA').forEach(id => form.append('firmantes_previos', String(id)))
     setSubiendo(true)
     try {
       const doc = await api<DocumentoDetalle>('/documentos/', { form })
@@ -92,7 +138,7 @@ export function Subir() {
     }
   }
 
-  const reiniciar = () => { setCreado(null); setArchivo(null); setTitulo(''); setEtiquetas([]); setVence(''); setFirmante('') }
+  const reiniciar = () => { setCreado(null); setArchivo(null); setTitulo(''); setEtiquetas([]); setVence(''); setFirmante(''); setPrevios([]) }
 
   if (creado) return <div className="page upload-page"><PageTitle onVolver={() => ir('documentos', { carpetaId: ruta.carpetaId })} title="Subir documento" description="Añade contenido al espacio documental."/>
     <section className="panel upload-success-page"><span><Icon name="check" size={30}/></span><h2>Documento subido correctamente</h2>
@@ -123,8 +169,10 @@ export function Subir() {
             {flujo && <small>{flujo.pasos.map(p => p.etiqueta).join(' → ')}{flujo.solo_pdf && ' · Solo se aceptan PDF porque requiere firma'}</small>}
             {APROBACION_VISIBLE && flujo?.aprobador && <small>Aprobador: {flujo.aprobador.nombre_completo}</small>}
           </div></div>}
-          {flujo?.tipo_firma === 'FES' && <label className="full"><span>Enviar a firmar a <b>*</b></span><SelectorFirmante valor={firmante} onChange={setFirmante} excluir={usuario.id}/>{err('firmante')}</label>}
-          {flujo?.tipo_firma === 'FEA' && <div className="full sdd-nota"><Icon name="lock" size={14}/> La firma avanzada la realiza siempre el Firmante FEA designado; se asigna automáticamente.</div>}
+          {flujo?.fea_opcional && <div className="full sdd-campo-previos"><span>Tipo de firma</span><EleccionFirma fea={firmaFea} onChange={setFirmaFea}/></div>}
+          {flujo?.tipo_firma === 'FES' && <label className="full"><span>Enviar a firmar a <b>*</b></span><SelectorFirmante valor={firmante} onChange={v => { setFirmante(v); setPrevios(ps => ps.filter(id => String(id) !== v)) }} excluir={usuario.id}/>{err('firmante')}</label>}
+          {flujo?.tipo_firma === 'FEA' && <div className="full sdd-nota"><Icon name="lock" size={14}/> La firma avanzada la realiza siempre el Firmante FEA designado; se asigna automáticamente y firma al final.</div>}
+          {flujo && flujo.tipo_firma !== 'SIN_FIRMA' && <div className="full sdd-campo-previos"><span>{flujo.tipo_firma === 'FEA' ? 'Firmantes FES previos' : 'Otros firmantes FES (firman antes)'}</span><SelectorFirmantesPrevios tipo={flujo.tipo_firma} valor={previos} onChange={setPrevios} excluir={flujo.tipo_firma === 'FES' && firmante ? [usuario.id, Number(firmante)] : [usuario.id]}/>{err('firmantes_previos')}</div>}
           <label><span>Visibilidad</span><select value={visibilidad} onChange={e => setVisibilidad(e.target.value as 'PUBLICO' | 'RESTRINGIDO')}><option value="PUBLICO">Público (según permisos de la carpeta)</option><option value="RESTRINGIDO">Restringido (solo participantes)</option></select>{err('visibilidad')}</label>
           <label><span>Fecha de vencimiento</span><input type="date" min={hoyISO()} value={vence} onChange={e => setVence(e.target.value)}/>{err('fecha_vencimiento')}</label>
           <label className="full"><span>Etiquetas</span><Etiquetas valor={etiquetas} onChange={setEtiquetas}/>{err('etiquetas')}</label>

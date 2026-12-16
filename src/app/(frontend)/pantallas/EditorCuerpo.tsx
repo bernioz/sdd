@@ -4,7 +4,7 @@
 // insertan cuadros sin partirlo. Solo se habilita lo que el backend acepta
 // (apps/redaccion/contenido.py): negrita, cursiva, subrayado, listas y cuadros.
 import { Fragment, ReactNode, useState } from 'react'
-import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
+import { EditorContent, Extension, useEditor, useEditorState } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { TableKit } from '@tiptap/extension-table'
 import type { NodoCuerpo } from '../lib/tipos'
@@ -24,14 +24,30 @@ function Boton({ activo, onClick, titulo, disabled, children }: { activo?: boole
 
 // Opciones fijas (misma referencia en cada render): si cambian, useEditor reconfigura
 // el editor en cada tecla.
+/** S-163: en las secciones de la resolución, un párrafo puede ir «sin número» (continuación). */
+const SinNumero = Extension.create({
+  name: 'sinNumero',
+  addGlobalAttributes: () => [{
+    types: ['paragraph'],
+    attributes: {
+      sinNumero: {
+        default: false,
+        keepOnSplit: false,  // al apretar Enter, el párrafo nuevo vuelve a numerarse
+        parseHTML: el => el.hasAttribute('data-sin-numero'),
+        renderHTML: attrs => attrs.sinNumero ? { 'data-sin-numero': '' } : {},
+      },
+    },
+  }],
+})
 const EXTENSIONES = [
   StarterKit.configure({ heading: false, blockquote: false, code: false, codeBlock: false, horizontalRule: false, strike: false, link: false }),
   TableKit.configure({ table: { resizable: false, allowTableNodeSelection: false } }),
+  SinNumero,
 ]
 const PROPS_EDITOR = { attributes: { class: 'sdd-editor-area', 'aria-label': 'Cuerpo del documento', 'aria-multiline': 'true' } }
 
 /** `valor` solo se lee al montar; para cargar otro contenido, remontar con otra `key`. */
-export function EditorCuerpo({ valor, onChange, error }: { valor: NodoCuerpo; onChange: (v: NodoCuerpo) => void; error?: string }) {
+export function EditorCuerpo({ valor, onChange, error, numerado }: { valor: NodoCuerpo; onChange: (v: NodoCuerpo) => void; error?: string; numerado?: boolean }) {
   const [inicial] = useState(valor)
   const editor = useEditor({
     immediatelyRender: false,
@@ -47,13 +63,13 @@ export function EditorCuerpo({ valor, onChange, error }: { valor: NodoCuerpo; on
     selector: () => editor ? {
       negrita: editor.isActive('bold'), cursiva: editor.isActive('italic'), subrayado: editor.isActive('underline'),
       vinetas: editor.isActive('bulletList'), numerada: editor.isActive('orderedList'), enCuadro: editor.isActive('table'),
-      enLista: editor.isActive('listItem'), caracteres: editor.getText().length,
+      enLista: editor.isActive('listItem'), sinNumero: editor.isActive('paragraph', { sinNumero: true }), caracteres: editor.getText().length,
     } : null,
   })
   if (!editor) return <div className="sdd-editor cargando"><div className="sdd-editor-area"/></div>
-  const est = estado ?? { negrita: false, cursiva: false, subrayado: false, vinetas: false, numerada: false, enCuadro: false, enLista: false, caracteres: editor.getText().length }
+  const est = estado ?? { negrita: false, cursiva: false, subrayado: false, vinetas: false, numerada: false, enCuadro: false, enLista: false, sinNumero: false, caracteres: editor.getText().length }
   const c = () => editor.chain().focus()
-  return <div className={`sdd-editor ${error ? 'con-error' : ''}`}>
+  return <div className={`sdd-editor ${numerado ? 'numerado' : ''} ${error ? 'con-error' : ''}`}>
     <div className="sdd-editor-barra" role="toolbar" aria-label="Formato del texto">
       <Boton titulo="Negrita (Ctrl+B)" activo={est.negrita} onClick={() => c().toggleBold().run()}><b>N</b></Boton>
       <Boton titulo="Cursiva (Ctrl+I)" activo={est.cursiva} onClick={() => c().toggleItalic().run()}><i>C</i></Boton>
@@ -61,6 +77,9 @@ export function EditorCuerpo({ valor, onChange, error }: { valor: NodoCuerpo; on
       <i className="sep"/>
       <Boton titulo="Lista con viñetas" activo={est.vinetas} onClick={() => c().toggleBulletList().run()} disabled={est.enCuadro}><Icon name="list" size={15}/></Boton>
       <Boton titulo="Lista numerada" activo={est.numerada} onClick={() => c().toggleOrderedList().run()} disabled={est.enCuadro}><span className="num">1.</span></Boton>
+      {numerado && <><i className="sep"/>
+        <Boton titulo={est.sinNumero ? 'Volver a numerar este párrafo' : 'Párrafo sin número: continúa el punto anterior'} activo={est.sinNumero} disabled={est.enCuadro || est.enLista}
+          onClick={() => c().updateAttributes('paragraph', { sinNumero: !est.sinNumero }).run()}><span className="sdd-sin-numero">Sin n°</span></Boton></>}
       <i className="sep"/>
       {!est.enCuadro
         ? <button type="button" className="sdd-editor-cuadro" onMouseDown={e => e.preventDefault()} disabled={est.enLista} title={est.enLista ? 'Sal de la lista para insertar un cuadro' : 'Inserta un cuadro donde está el cursor; el texto sigue debajo'}

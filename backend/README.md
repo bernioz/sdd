@@ -79,7 +79,7 @@ config/            settings (variables de entorno), urls, celery
 apps/core/         errores uniformes en español, permisos, paginación, contexto (actor + IP)
 apps/auditoria/    EventoAuditoria encadenado por hash + triggers de solo inserción
 apps/usuarios/     Usuario (4 perfiles), áreas, Firmante FEA único, autenticación con 2FA por correo
-apps/redaccion/    «Crear archivo»: borradores privados y PDF de oficios/memorándums
+apps/redaccion/    «Crear archivo»: borradores privados y PDF según la plantilla de la categoría (S-159)
 apps/carpetas/     árbol de carpetas + acceso por áreas con herencia (S-153)
 apps/flujos/       categorías con su regla de flujo y regla por defecto de carpeta
 apps/documentos/   documentos, versiones, máquina de estados (estados.py), validación de archivos
@@ -111,6 +111,7 @@ La lógica de negocio vive en `services.py` (y en `acceso.py` / `autenticacion.p
 | GET/POST/PATCH/DELETE | `/borradores/`, `/borradores/{id}/` | cada persona, solo los suyos |
 | POST/DELETE | `/borradores/{id}/anexos/`, `/borradores/{id}/anexos/{anexo}/` | dueño del borrador |
 | POST | `/borradores/{id}/crear-documento/` (genera el PDF y lo sube a la carpeta elegida) | dueño del borrador, con Edición en la carpeta |
+| POST | `/borradores/{id}/nueva-version/` `{nota_cambios?}` (S-157: genera el PDF con el texto editado y lo sube como la siguiente versión del documento) | autor del documento (dueño del borrador) |
 | GET/POST/DELETE | `/firmante-fea/` | administrador |
 | GET / POST, PATCH, DELETE | `/carpetas/`, `/carpetas/{id}/` | con acceso / administrador (S-153) |
 | GET | `/carpetas/arbol/` | todos (solo lo visible) |
@@ -118,7 +119,7 @@ La lógica de negocio vive en `services.py` (y en `acceso.py` / `autenticacion.p
 | GET | `/administracion/resumen/` (portada con alertas, S-154) | administrador |
 | GET | `/auditoria/eventos/`, `/auditoria/eventos/verificar/` | administrador |
 | GET / POST, PATCH | `/categorias/`, `/categorias/{id}/` | todos (solo las activas) / administrador |
-| GET | `/categorias/{id}/resumen-flujo/?carpeta=` | con acceso a la carpeta (HU-08) |
+| GET | `/categorias/{id}/resumen-flujo/?carpeta=&firma=FEA` (`firma` opcional, S-159: FEA elegida en una categoría con «FEA opcional») | con acceso a la carpeta (HU-08) |
 | GET / PUT, DELETE | `/carpetas/{id}/regla/` | con acceso / administrador |
 | GET, POST (multipart) | `/documentos/` | según la carpeta: listado, búsqueda (`buscar`), filtros, orden (`orden`), `papelera=true` |
 | GET, PATCH | `/documentos/{id}/` | Lectura / Edición |
@@ -127,11 +128,11 @@ La lógica de negocio vive en `services.py` (y en `acceso.py` / `autenticacion.p
 | POST | `/documentos/{id}/papelera/`, `/documentos/{id}/restaurar/` | Edición |
 | GET | `/documentos/{id}/actividad/` | Lectura |
 | GET | `/categorias/{id}/historial/` | administrador (HU-15) |
-| GET | `/firmantes-disponibles/` | todos: opciones de «Enviar a firmar a» (FES), sin el propio usuario |
+| GET | `/firmantes-disponibles/` | todos: opciones de «Enviar a firmar a» (FES), sin el propio usuario; con `?previos=1`, opciones de «Firmantes FES previos» (sin el Firmante FEA, S-156) |
 | GET | `/firmas/pendientes/?tipo_firma=FES\|FEA` | firmante: sección «Por firmar», solo lo asignado a él (HU-25) |
 | GET | `/documentos/{id}/firma/timbre/` | firmante asignado: tamaño de las páginas y posición por defecto del timbre |
 | GET | `/documentos/{id}/firma/timbre/paginas/{n}/` | firmante asignado: PNG de la página `n` (desde 0) para ubicar el timbre |
-| POST | `/documentos/{id}/firma/iniciar/` | firmante asignado: envía el código al correo (CU-03) |
+| POST | `/documentos/{id}/firma/iniciar/` | firmante asignado o firmante FES previo pendiente (S-156): envía el código al correo (CU-03) |
 | POST | `/firmas/solicitudes/{uuid}/verificar/` `{codigo}` | firmante asignado: devuelve `token_confirmacion` y la pregunta de confirmación |
 | POST | `/firmas/solicitudes/{uuid}/confirmar/` `{token_confirmacion, confirmo: true, timbre?: {pagina, x, y}}` | firmante asignado: firma |
 | POST | `/firmas/solicitudes/{uuid}/cancelar/` | firmante asignado |
@@ -140,6 +141,7 @@ La lógica de negocio vive en `services.py` (y en `acceso.py` / `autenticacion.p
 | GET | `/firmas/verificar/{codigo}/` | administrador (el código va impreso en el timbre y en el pie del PDF) |
 | POST | `/documentos/{id}/firma-fea/iniciar/` | Firmante FEA asignado: valida que pueda firmar con FEA y avisa si el certificado registrado falta o venció (S-152) |
 | POST | `/documentos/{id}/firma-fea/subir/` (multipart `archivo`) | Firmante FEA asignado: sube el PDF firmado fuera del sistema; debe traer una firma digital (S-152, `docs/fea.md`) |
+| POST | `/documentos/{id}/firma-fea/firmagob/` `{otp}` (S-161: firma con la API de FirmaGob; requiere `FIRMAGOB_ACTIVO`) | Firmante FEA asignado |
 | GET / POST | `/firmante-fea/certificado/` | administradores y Firmante FEA / administrador: certificado del Firmante FEA (HU-04, HU-32) |
 | GET | `/documentos/seguimiento/?etapa=en_curso\|devueltos\|terminados` | autenticado: los documentos que subió, con progreso, firmante y última decisión (S-149) |
 | GET | `/aprobaciones/pendientes/` | firmante o aprobador (los que le toca revisar) / administrador (todos, solo lectura) (HU-20, S-148) |

@@ -10,6 +10,16 @@ class TipoFirma(models.TextChoices):
     FEA = "FEA", "Firma electrónica avanzada"
 
 
+class Plantilla(models.TextChoices):
+    """S-159: diseño del PDF que genera «Crear archivo» para la categoría."""
+
+    OFICIO = "OFICIO", "Oficio"
+    MEMORANDUM = "MEMORANDUM", "Memorándum"
+    CONTRATO = "CONTRATO", "Contrato"
+    RESOLUCION = "RESOLUCION", "Resolución"
+    SIN_FORMATO = "SIN_FORMATO", "Sin formato"
+
+
 class Categoria(models.Model):
     """
     Categoría documental con su regla de flujo (HU-15, RN-01).
@@ -26,6 +36,9 @@ class Categoria(models.Model):
     aprobador = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="categorias_a_aprobar"
     )
+    # S-159: con firma FES, quien crea o sube el documento puede elegir firmarlo con FEA.
+    fea_opcional = models.BooleanField(default=False)
+    plantilla = models.CharField(max_length=12, choices=Plantilla.choices, default=Plantilla.SIN_FORMATO)
     activa = models.BooleanField(default=True)
     creada_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"

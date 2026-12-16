@@ -15,7 +15,7 @@ from . import services
 from .models import AnexoBorrador, Borrador
 from .serializers import (
     AnexoBorradorSerializer, AnexoEntradaSerializer, BorradorEntradaSerializer, BorradorListaSerializer,
-    BorradorSerializer, CrearDocumentoSerializer,
+    BorradorSerializer, CrearDocumentoSerializer, NuevaVersionBorradorSerializer,
 )
 
 
@@ -34,8 +34,8 @@ class BorradorViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         if getattr(self, "swagger_fake_view", False):
             return Borrador.objects.none()
         qs = Borrador.objects.filter(propietario=self.request.user)
-        if self.action == "list":
-            return qs.select_related("carpeta", "categoria").annotate(total_anexos=Count("anexos")).order_by(
+        if self.action == "list":  # S-157: los ya convertidos en documento no se listan
+            return qs.filter(documento__isnull=True).select_related("carpeta", "categoria").annotate(total_anexos=Count("anexos")).order_by(
                 "-fecha_actualizacion")
         return qs.prefetch_related("anexos")
 
@@ -85,6 +85,21 @@ class BorradorViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
                             status=status.HTTP_404_NOT_FOUND)
         services.quitar_anexo(self.ctx, anexo)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(request=NuevaVersionBorradorSerializer, responses={201: DocumentoDetalleSerializer},
+                   summary="Guardar el texto editado como una nueva versión del documento (S-157)")
+    @action(detail=True, methods=["post"], url_path="nueva-version")
+    def nueva_version(self, request, pk=None):
+        entrada = NuevaVersionBorradorSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        documento = services.crear_version(self.ctx, self.get_object(), **entrada.validated_data)
+        return self._documento(request, documento)
+
+    def _documento(self, request, documento):
+        documento = Documento.objects.select_related("version_actual", "categoria", "carpeta", "autor").get(
+            pk=documento.pk)
+        contexto = {**self.get_serializer_context(), "resolutor": ResolutorAcceso(request.user)}
+        return Response(DocumentoDetalleSerializer(documento, context=contexto).data, status=status.HTTP_201_CREATED)
 
     @extend_schema(request=CrearDocumentoSerializer, responses={201: DocumentoDetalleSerializer},
                    summary="Crear el archivo: genera el PDF y lo sube a la carpeta elegida")

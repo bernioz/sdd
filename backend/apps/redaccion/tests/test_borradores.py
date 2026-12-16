@@ -194,9 +194,50 @@ def test_crear_documento_desde_borrador(autor, cliente, completo, carpeta, djang
     assert doc.titulo == "Oficio de prueba" and doc.carpeta == carpeta and doc.autor == autor
     assert doc.version_actual.extension == "pdf" and doc.etiquetas == ["oficio"]
     assert doc.estado == Estado.VIGENTE
-    assert not Borrador.objects.exists() and not AnexoBorrador.objects.exists()
+    # S-157: el borrador queda vinculado al documento (con sus anexos) y sale de la lista de borradores.
+    assert Borrador.objects.get(pk=bid).documento == doc and AnexoBorrador.objects.filter(borrador_id=bid).exists()
+    assert c.get(URL).data["count"] == 0
     assert EventoAuditoria.objects.filter(accion=acciones.BORRADOR_CONVERTIDO, objeto_id=str(bid)).exists()
     assert EventoAuditoria.objects.filter(accion=acciones.DOCUMENTO_CREADO, objeto_id=str(doc.pk)).exists()
+    # No se puede volver a «crear el archivo» con el mismo borrador.
+    assert c.post(f"{URL}{bid}/crear-documento/", {}, format="json").status_code == 409
+
+
+def test_editar_el_texto_y_guardarlo_como_nueva_version(autor, firmante, cliente, crear_usuario, completo, categorias,
+                                                        carpeta, dar_permiso):
+    from apps.core.contexto import Contexto
+    from apps.flujos.aprobaciones import decidir
+
+    c = cliente(autor)
+    bid = c.post(URL, {**completo, "categoria": categorias["fes"].pk, "firmante": firmante.pk}, format="json").data["id"]
+    doc = Documento.objects.get(pk=c.post(f"{URL}{bid}/crear-documento/", {}, format="json").data["id"])
+    detalle = c.get(f"/api/v1/documentos/{doc.pk}/").data
+    assert detalle["borrador_id"] == bid
+    seguimiento = c.get("/api/v1/documentos/seguimiento/").data["results"]
+    assert seguimiento[0]["borrador_id"] == bid
+
+    # Mientras está en revisión no se puede crear otra versión.
+    r = c.post(f"{URL}{bid}/nueva-version/", {}, format="json")
+    assert r.status_code == 409 and c.get(f"{URL}{bid}/").data["documento"]["admite_nueva_version"] is False
+
+    decidir(Contexto(actor=firmante, ip="10.0.0.9"), doc, "CAMBIOS_SOLICITADOS", "Corrige la materia")
+    assert c.get(f"{URL}{bid}/").data["documento"]["admite_nueva_version"] is True
+    # Carpeta y categoría son del documento: no se cambian desde el borrador.
+    otra = categorias["libre"]
+    c.patch(f"{URL}{bid}/", {"materia": "Materia corregida", "categoria": otra.pk}, format="json")
+    borrador = Borrador.objects.get(pk=bid)
+    assert borrador.materia == "Materia corregida" and borrador.categoria_id == categorias["fes"].pk
+
+    r = c.post(f"{URL}{bid}/nueva-version/", {"nota_cambios": "Materia corregida"}, format="json")
+    assert r.status_code == 201, r.data
+    doc.refresh_from_db()
+    assert doc.version_actual.numero == 2 and doc.estado == Estado.EN_REVISION
+    assert doc.version_actual.nota_cambios == "Materia corregida" and doc.version_actual.zona_firma
+    assert doc.version_actual.firmante == firmante
+
+    # Nadie más ve ni usa el borrador (tampoco el firmante).
+    assert cliente(firmante).post(f"{URL}{bid}/nueva-version/", {}, format="json").status_code == 404
+    assert cliente(firmante).get(f"/api/v1/documentos/{doc.pk}/").data["borrador_id"] is None
 
 
 def test_crear_documento_fes_va_al_firmante_elegido(autor, firmante, cliente, completo, categorias):
@@ -255,7 +296,8 @@ def test_crear_documento_exige_los_datos_minimos(autor, cliente):
     bid = c.post(URL, {"titulo": "Solo título"}, format="json").data["id"]
     r = c.post(f"{URL}{bid}/crear-documento/", {}, format="json")
     assert r.status_code == 400 and r.data["codigo"] == "validacion"
-    assert {"materia", "cuerpo", "carpeta", "categoria"} <= set(r.data["detalles"])
+    assert {"cuerpo", "carpeta", "categoria"} <= set(r.data["detalles"])
+    assert "materia" not in r.data["detalles"]  # S-159: la materia solo la piden oficio y memorándum
     assert Borrador.objects.filter(pk=bid).exists()
 
 

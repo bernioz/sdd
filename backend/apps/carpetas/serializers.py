@@ -41,7 +41,7 @@ class CarpetaSerializer(serializers.ModelSerializer):
             datos["padre"] = None
         # El administrador ve además qué áreas tienen acceso propio (S-153), para el árbol de Administración.
         if getattr(self.context.get("resolutor"), "es_admin", False):
-            datos["areas"] = [{"id": a.pk, "nombre": a.nombre} for a in obj.areas.all()]
+            datos["areas"] = [{"id": a.pk, "nombre": a.nombre, "nombre_completo": a.nombre_completo} for a in obj.areas.all()]
         return datos
 
 

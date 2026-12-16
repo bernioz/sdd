@@ -24,19 +24,19 @@ from apps.core.almacenamiento import almacenamiento_privado
 from apps.core.errores import ErrorNegocio
 from apps.documentos import services as documentos
 from apps.documentos.validacion import limpiar_nombre, validar_archivo
-from apps.flujos.models import TipoFirma
-from apps.flujos.services import resolver_flujo
+from apps.flujos.models import Plantilla, TipoFirma
+from apps.flujos.services import elegir_firma, resolver_flujo
 
 from .contenido import tiene_contenido, validar_cuerpo
 from .models import AnexoBorrador, Borrador
-from .pdf import generar_pdf
+from .pdf import CON_MATERIA, generar_pdf, plantilla_de
 
 logger = logging.getLogger(__name__)
 
 CAMPOS = (
-    "formato", "titulo", "materia", "fecha", "destinatario", "destinatario_cargo", "remitente_nombre",
-    "remitente_cargo", "remitente_organizacion", "distribucion", "cuerpo", "carpeta", "categoria",
-    "firmante", "visibilidad",
+    "titulo", "materia", "fecha", "destinatario", "destinatario_cargo", "remitente_nombre",
+    "remitente_cargo", "remitente_organizacion", "distribucion", "cuerpo", "vistos", "considerando", "carpeta", "categoria",
+    "firmante", "firmantes_previos", "tipo_firma", "visibilidad",
 )
 
 
@@ -59,11 +59,16 @@ def exigir_propietario(ctx, borrador):
 
 
 def _validar_cambios(ctx, cambios):
-    if "cuerpo" in cambios:
-        cambios["cuerpo"] = validar_cuerpo(cambios["cuerpo"])
+    for campo in ("cuerpo", "vistos", "considerando"):
+        if campo in cambios:
+            cambios[campo] = validar_cuerpo(cambios[campo])
     carpeta = cambios.get("carpeta")
     if carpeta is not None:
         ResolutorAcceso(ctx.actor).exigir(carpeta, NivelAcceso.EDICION)
+    if "firmantes_previos" in cambios:  # S-156: se validan al crear el documento
+        from apps.firmas.previos import normalizar_ids
+
+        cambios["firmantes_previos"] = normalizar_ids(cambios["firmantes_previos"])
     categoria = cambios.get("categoria")
     if categoria is not None and not categoria.activa:
         raise ErrorNegocio("La categoría está desactivada.", codigo="categoria_inactiva")
@@ -72,7 +77,7 @@ def _validar_cambios(ctx, cambios):
 
 @transaction.atomic
 def crear_borrador(ctx, **datos):
-    if Borrador.objects.filter(propietario=ctx.actor).count() >= _max_borradores():
+    if Borrador.objects.filter(propietario=ctx.actor, documento__isnull=True).count() >= _max_borradores():
         raise ErrorNegocio(
             f"Tienes {_max_borradores()} borradores. Elimina alguno antes de crear otro.", codigo="demasiados_borradores"
         )
@@ -86,7 +91,9 @@ def crear_borrador(ctx, **datos):
 def actualizar_borrador(ctx, borrador, **cambios):
     borrador = Borrador.objects.select_for_update().get(pk=borrador.pk)
     exigir_propietario(ctx, borrador)
-    cambios = _validar_cambios(ctx, {k: v for k, v in cambios.items() if k in CAMPOS})
+    # S-157: carpeta, categoría y visibilidad son del documento; se cambian en el documento, no aquí.
+    fijos = {"carpeta", "categoria", "visibilidad"} if borrador.documento_id else set()
+    cambios = _validar_cambios(ctx, {k: v for k, v in cambios.items() if k in CAMPOS and k not in fijos})
     for campo, valor in cambios.items():
         setattr(borrador, campo, valor)
     borrador.save()
@@ -162,9 +169,15 @@ def _exigir_completo(borrador):
     errores = {}
     if not borrador.titulo.strip():
         errores["titulo"] = ["Escribe un título para el archivo."]
-    if not borrador.materia.strip():
+    plantilla = plantilla_de(borrador)
+    if plantilla in CON_MATERIA and not borrador.materia.strip():  # S-159/S-160: oficio, memo y resolución
         errores["materia"] = ["Indica la materia del documento."]
-    if not tiene_contenido(borrador.cuerpo):
+    if plantilla == Plantilla.RESOLUCION:  # S-160: VISTOS y RESUELVO obligatorios; CONSIDERANDO opcional
+        if not tiene_contenido(borrador.vistos):
+            errores["vistos"] = ["Escribe los VISTOS de la resolución."]
+        if not tiene_contenido(borrador.cuerpo):
+            errores["cuerpo"] = ["Escribe lo que se RESUELVE."]
+    elif not tiene_contenido(borrador.cuerpo):
         errores["cuerpo"] = ["Escribe el cuerpo del documento."]
     if borrador.carpeta_id is None:
         errores["carpeta"] = ["Elige la carpeta donde se guardará."]
@@ -175,15 +188,31 @@ def _exigir_completo(borrador):
                            detalles=errores)
 
 
+def _firma_elegida(borrador, flujo):
+    """
+    S-159: con «FEA opcional», lo que eligió el autor en el borrador (FES si no
+    eligió FEA); en otras categorías no hay elección y manda la regla.
+    """
+    if not flujo.fea_opcional:
+        return None
+    return TipoFirma.FEA if borrador.tipo_firma == TipoFirma.FEA else TipoFirma.FES
+
+
 def crear_documento(ctx, borrador, *, etiquetas=None, fecha_vencimiento=None):
     """
     Genera el PDF del borrador (más sus anexos) y lo sube como documento en la
-    carpeta y categoría elegidas. Si todo sale bien, el borrador se elimina.
+    carpeta y categoría elegidas. Si todo sale bien, el borrador queda vinculado
+    al documento (S-157).
     """
     borrador = Borrador.objects.select_related("carpeta", "categoria", "firmante").get(pk=borrador.pk)
     exigir_propietario(ctx, borrador)
+    if borrador.documento_id:
+        raise ErrorNegocio("Este borrador ya es un documento: guarda los cambios como una nueva versión.",
+                           codigo="ya_es_documento", status_code=409)
     _exigir_completo(borrador)
-    flujo = resolver_flujo(borrador.categoria, borrador.carpeta)
+    base = resolver_flujo(borrador.categoria, borrador.carpeta)
+    tipo = _firma_elegida(borrador, base)
+    flujo = elegir_firma(base, tipo)
     zona_firma = {}
     contenido = generar_pdf(borrador, zona_firma)
     nombre = limpiar_nombre(f"{borrador.titulo.strip()}.pdf")
@@ -194,13 +223,54 @@ def crear_documento(ctx, borrador, *, etiquetas=None, fecha_vencimiento=None):
             ctx, archivo=archivo, carpeta=borrador.carpeta, categoria=borrador.categoria, titulo=borrador.titulo,
             etiquetas=etiquetas, fecha_vencimiento=fecha_vencimiento, visibilidad=borrador.visibilidad,
             firmante=borrador.firmante if flujo.tipo_firma == TipoFirma.FES else None,
-            zona_firma=zona_firma or None,
+            firmantes_previos=borrador.firmantes_previos if flujo.tipo_firma != TipoFirma.SIN_FIRMA else None,
+            zona_firma=zona_firma or None, tipo_firma=tipo,
         )
         registrar_evento(ctx, acciones.BORRADOR_CONVERTIDO, borrador,
-                         {"documento_id": documento.pk, "formato": borrador.formato,
+                         {"documento_id": documento.pk, "plantilla": plantilla_de(borrador),
                           "anexos": borrador.anexos.count()},
                          objeto_repr=f"Borrador {borrador.pk}")
-        archivos = [a.archivo.name for a in borrador.anexos.all()]
-        Borrador.objects.filter(pk=borrador.pk).delete()
-        transaction.on_commit(lambda: _borrar_archivos(archivos))
+        # S-157: el borrador queda vinculado al documento para editarlo en una nueva versión.
+        Borrador.objects.filter(pk=borrador.pk).update(documento=documento)
+    return documento
+
+
+def borrador_editable(usuario, documento):
+    """El borrador del que salió `documento`, si `usuario` es su autor (S-157); si no, None."""
+    if getattr(usuario, "pk", None) is None or documento.autor_id != usuario.pk:
+        return None
+    return Borrador.objects.filter(documento=documento, propietario=usuario).first()
+
+
+def crear_version(ctx, borrador, *, nota_cambios=""):
+    """
+    S-157: genera el PDF con el texto editado del borrador vinculado y lo sube
+    como la siguiente versión del documento (mismas reglas que «Nueva versión»).
+    """
+    borrador = Borrador.objects.select_related("documento", "firmante", "categoria").get(pk=borrador.pk)
+    exigir_propietario(ctx, borrador)
+    documento = borrador.documento
+    if documento is None:
+        raise ErrorNegocio("Este borrador aún no es un documento: usa «Crear archivo».", codigo="sin_documento")
+    if not borrador.titulo.strip():
+        raise ErrorNegocio("Completa los campos indicados antes de crear la versión.", codigo="validacion",
+                           detalles={"titulo": ["Escribe el título del documento."]})
+    base = resolver_flujo(documento.categoria, documento.carpeta)
+    tipo = _firma_elegida(borrador, base)
+    flujo = elegir_firma(base, tipo)
+    zona_firma = {}
+    contenido = generar_pdf(borrador, zona_firma)
+    archivo = SimpleUploadedFile(limpiar_nombre(f"{borrador.titulo.strip()}.pdf"), contenido,
+                                 content_type="application/pdf")
+    with transaction.atomic():
+        documento = documentos.subir_nueva_version(
+            ctx, documento, archivo=archivo, nota_cambios=nota_cambios,
+            firmante=borrador.firmante if flujo.tipo_firma == TipoFirma.FES else None,
+            firmantes_previos=(borrador.firmantes_previos or [""]) if flujo.tipo_firma != TipoFirma.SIN_FIRMA else None,
+            zona_firma=zona_firma or None, tipo_firma=tipo,
+        )
+        registrar_evento(ctx, acciones.BORRADOR_CONVERTIDO, borrador,
+                         {"documento_id": documento.pk, "version": documento.version_actual.numero,
+                          "plantilla": plantilla_de(borrador), "anexos": borrador.anexos.count()},
+                         objeto_repr=f"Borrador {borrador.pk}")
     return documento

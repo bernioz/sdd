@@ -3,7 +3,7 @@ from rest_framework import serializers
 
 from apps.usuarios.serializers import UsuarioResumenSerializer
 
-from .models import Categoria, ReglaCarpeta, TipoFirma
+from .models import Categoria, Plantilla, ReglaCarpeta, TipoFirma
 
 Usuario = get_user_model()
 
@@ -16,7 +16,7 @@ class CategoriaSerializer(serializers.ModelSerializer):
         model = Categoria
         fields = [
             "id", "nombre", "descripcion", "tiene_regla", "requiere_aprobacion", "tipo_firma", "aprobador",
-            "activa", "fecha_creacion", "fecha_actualizacion",
+            "fea_opcional", "plantilla", "activa", "fecha_creacion", "fecha_actualizacion",
         ]
         read_only_fields = fields
 
@@ -35,6 +35,9 @@ class CategoriaCrearSerializer(serializers.Serializer):
     )
     tipo_firma = serializers.ChoiceField(choices=TipoFirma.choices, allow_null=True, required=False, default=None)
     aprobador = serializers.PrimaryKeyRelatedField(queryset=Usuario.objects.all(), allow_null=True, required=False, default=None)
+    fea_opcional = serializers.BooleanField(default=False, help_text="S-159: con FES, quien sube puede elegir FEA.")
+    plantilla = serializers.ChoiceField(choices=Plantilla.choices, default=Plantilla.SIN_FORMATO,
+                                        help_text="S-159: diseño del PDF en «Crear archivo».")
     activa = serializers.BooleanField(default=True)
 
 
@@ -44,6 +47,8 @@ class CategoriaActualizarSerializer(serializers.Serializer):
     requiere_aprobacion = serializers.BooleanField(allow_null=True, required=False)
     tipo_firma = serializers.ChoiceField(choices=TipoFirma.choices, allow_null=True, required=False)
     aprobador = serializers.PrimaryKeyRelatedField(queryset=Usuario.objects.all(), allow_null=True, required=False)
+    fea_opcional = serializers.BooleanField(required=False)
+    plantilla = serializers.ChoiceField(choices=Plantilla.choices, required=False)
     activa = serializers.BooleanField(required=False)
 
 
@@ -85,6 +90,8 @@ class ResumenFlujoSerializer(serializers.Serializer):
     origen_nombre = serializers.CharField()
     descripcion = serializers.CharField()
     solo_pdf = serializers.BooleanField()
+    fea_opcional = serializers.BooleanField(help_text="S-159: se puede elegir firmar con FEA en vez de FES.")
+    plantilla = serializers.CharField(help_text="S-159: diseño del PDF de «Crear archivo» (de la categoría).")
     pasos = PasoResumenSerializer(many=True)
     nota = serializers.CharField()
 
@@ -133,6 +140,20 @@ class PendienteSerializer(serializers.Serializer):
     cambio_flujo_pendiente = serializers.SerializerMethodField(
         help_text="Cambio de flujo pendiente (S-155): quién lo pidió, a quién se deriva y el motivo; o null."
     )
+    es_firmante_previo = serializers.SerializerMethodField(
+        help_text="S-156: me toca firmar como firmante previo (firmar, pedir cambios o rechazar)."
+    )
+    firmantes_previos = serializers.SerializerMethodField()
+
+    def get_es_firmante_previo(self, obj) -> bool:
+        from apps.firmas.previos import es_previo_pendiente
+
+        return es_previo_pendiente(self.context["request"].user, obj)
+
+    def get_firmantes_previos(self, obj) -> list[dict]:
+        from apps.documentos.serializers import firmantes_previos
+
+        return firmantes_previos(obj.version_actual)
 
     def get_cambio_flujo_pendiente(self, obj) -> dict | None:
         from apps.flujos.cambios import resumen_pendiente

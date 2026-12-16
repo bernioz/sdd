@@ -15,11 +15,13 @@ type Decision = 'aprobar' | 'rechazar' | 'solicitar_cambios'
  * firmante (siempre que el documento lleva firma), puede «Aprobar y firmar»:
  * se aprueba y `onListo` pide abrir la firma enseguida.
  */
-export function ModalDecision({ documentoId, titulo, tipoFirma, onClose, onListo, onCambioSolicitado }: {
+export function ModalDecision({ documentoId, titulo, tipoFirma, onClose, onListo, onCambioSolicitado, firmantePrevio = false, onFirmar }: {
   documentoId: number; titulo: string; tipoFirma: TipoFirma | string
   onClose: () => void; onListo: (d: DocumentoDetalle, firmar: boolean) => void
   /** S-155: quien revisa pidió derivar el documento (otro tipo de firma u otra persona). */
   onCambioSolicitado: () => void
+  /** S-156: quien revisa es un firmante FES previo: su visto bueno es firmar (con `onFirmar`). */
+  firmantePrevio?: boolean; onFirmar?: () => void
 }) {
   const [comentario, setComentario] = useState('')
   const [cambio, setCambio] = useState<DocumentoDetalle | null>(null)
@@ -37,12 +39,16 @@ export function ModalDecision({ documentoId, titulo, tipoFirma, onClose, onListo
     <span className="sdd-espacio"/>
     <Button variant="danger" onClick={() => decidir('rechazar')} disabled={ocupado}>Rechazar</Button>
     <Button variant="secondary" onClick={() => decidir('solicitar_cambios')} disabled={ocupado}>Solicitar cambios</Button>
-    <Button variant={conFirma ? 'secondary' : 'primary'} icon="check" onClick={() => decidir('aprobar')} disabled={ocupado}>Aprobar</Button>
-    {conFirma && <Button icon="shield" onClick={() => decidir('aprobar', true)} disabled={ocupado}>Aprobar y firmar</Button>}
+    {firmantePrevio ? <Button icon="shield" onClick={onFirmar} disabled={ocupado || !onFirmar}>Firmar con FES</Button> : <>
+      <Button variant={conFirma ? 'secondary' : 'primary'} icon="check" onClick={() => decidir('aprobar')} disabled={ocupado}>Aprobar</Button>
+      {conFirma && <Button icon="shield" onClick={() => decidir('aprobar', true)} disabled={ocupado}>Aprobar y firmar</Button>}
+    </>}
   </>}>
     <div className="sdd-form"><Alerta>{error}</Alerta>
       <label className="sdd-campo"><span>Comentario para el autor (obligatorio para rechazar o solicitar cambios)</span><textarea value={comentario} onChange={e => { setComentario(e.target.value); setError('') }} placeholder="Explica tu decisión..."/></label>
-      <small className="sdd-ayuda">{conFirma
+      <small className="sdd-ayuda">{firmantePrevio
+        ? 'Te piden firmar este documento antes del firmante final: tu firma (FES) es tu visto bueno. Cuando hayan firmado todos, el documento llega al firmante final para su revisión y firma.'
+        : conFirma
         ? `Al aprobar, el documento queda listo para tu firma (${tipoFirma}). Con «Aprobar y firmar» la firma se abre de inmediato.`
         : 'Al aprobar, el documento queda vigente.'} Si pides cambios o lo rechazas, el autor recibe tu comentario. Si debe firmarlo otra persona o con otro tipo de firma, usa «Solicitar cambio de flujo».</small>
     </div>

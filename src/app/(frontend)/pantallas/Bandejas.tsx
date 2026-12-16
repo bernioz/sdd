@@ -43,7 +43,7 @@ export function PorFirmarPantalla() {
   const plural = (n: number | undefined, s: string) => `${n ?? 0} documento${n === 1 ? '' : 's'} ${s}`
 
   return <div className="page signing-queue">
-    <PageTitle title="Por revisar y firmar" description="Revisa los documentos que te asignaron: apruébalos, solicita cambios o recházalos. Los aprobados quedan listos para tu firma."
+    <PageTitle title="Por revisar y firmar" description="Revisa los documentos que te asignaron: apruébalos, solicita cambios o recházalos. Los aprobados quedan listos para tu firma. Si te piden firmar antes del firmante final, firmas directamente desde «Revisar»."
       action={<span className="authorized-badge"><Icon name="shield" size={15}/>{fea ? 'Firmante FEA' : 'Firmante FES'}</span>}/>
     <div className="admin-tabs sdd-bandeja-tabs">
       <button className={pestana === 'revisar' ? 'active' : ''} onClick={() => cambiar('revisar')}>Por revisar{!!nRevisar && <em>{nRevisar}</em>}</button>
@@ -56,7 +56,9 @@ export function PorFirmarPantalla() {
           <FileMark type="PDF" color="red"/>
           <div className="signing-document"><strong>{item.titulo}</strong><small>{item.autor.nombre_completo} · {item.carpeta} · {item.categoria}</small><MarcaCambio c={item.cambio_flujo_pendiente}/></div>
           <div className="signing-meta">
-            {item.tipo_firma !== 'SIN_FIRMA' && <span className={`signing-tipo ${item.tipo_firma.toLowerCase()}`}>{TIPOS_FIRMA_CORTO[item.tipo_firma as TipoFirma] ?? item.tipo_firma}</span>}
+            {item.es_firmante_previo ? <span className="signing-tipo fes" title="Firmas antes del firmante final">FES · firma previa</span>
+              : item.tipo_firma !== 'SIN_FIRMA' && <span className={`signing-tipo ${item.tipo_firma.toLowerCase()}`}>{TIPOS_FIRMA_CORTO[item.tipo_firma as TipoFirma] ?? item.tipo_firma}</span>}
+            {item.firmantes_previos.length > 0 && <span title={item.firmantes_previos.map(p => `${p.usuario.nombre_completo}: ${p.firmado ? 'firmó' : 'pendiente'}`).join(' · ')}><Icon name="users" size={14}/>Firmas previas {item.firmantes_previos.filter(p => p.firmado).length} de {item.firmantes_previos.length}</span>}
             <span><Icon name="clock" size={14}/>{haceCuanto(item.fecha_envio)}</span>
             <span><Icon name="file" size={14}/>Versión {item.numero_version}</span>
           </div>
@@ -81,6 +83,8 @@ export function PorFirmarPantalla() {
       <Paginacion pagina={pagina} total={nFirmar ?? 0} porPagina={POR_PAGINA} onCambio={setPagina}/>
     </section>}
     {decidiendo && <ModalDecision documentoId={decidiendo.id} titulo={decidiendo.titulo} tipoFirma={decidiendo.tipo_firma} onClose={() => setDecidiendo(null)}
+      firmantePrevio={decidiendo.es_firmante_previo}
+      onFirmar={() => { setFirmando({ id: decidiendo.id, titulo: decidiendo.titulo, tipo_firma: 'FES' }); setDecidiendo(null) }}
       onCambioSolicitado={() => { setDecidiendo(null); recargar(); avisar('Cambio de flujo solicitado: sigue en tu bandeja hasta que se resuelva.') }}
       onListo={(d, conFirma) => {
         setDecidiendo(null); recargar()

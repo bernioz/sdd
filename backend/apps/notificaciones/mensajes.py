@@ -20,6 +20,7 @@ TEXTOS = {
         "Te derivaron «{titulo}» con un cambio de flujo: acéptalo o recházalo", "Te derivaron un documento con un cambio de flujo"
     ),
     "documento_firmado": ("«{titulo}» fue firmado", "Uno de tus documentos fue firmado"),
+    "firma_previa": ("Firmaron «{titulo}»: sigue su camino al firmante final", "Firmaron uno de tus documentos"),
     "solicitud_cambio_flujo_resuelta": (
         "Tu solicitud de cambio de flujo para «{titulo}» fue resuelta", "Tu solicitud de cambio de flujo fue resuelta"
     ),
@@ -80,6 +81,13 @@ def detalle(tipo, datos):
             lineas.append(f"Comentario: {datos['comentario']}")
     if tipo == "solicitud_cambio_flujo_resuelta" and datos.get("estado"):
         lineas.append(f"La solicitud fue {ESTADOS_SOLICITUD.get(datos['estado'], datos['estado'])}.")
+    if tipo == "firma_previa" and datos.get("firmante"):
+        faltan = datos.get("faltan") or 0
+        lineas.append(f"Firmó {datos['firmante']}.")
+        lineas.append(
+            f"Faltan {faltan} firma(s) antes del firmante final." if faltan
+            else "Ya firmaron todos: ahora lo revisa y firma el firmante final."
+        )
     if tipo == "documento_por_vencer" and datos.get("fecha_vencimiento"):
         lineas.append(f"Vence el {_fecha(datos['fecha_vencimiento'])}.")
     if tipo == "documento_vencido" and datos.get("fecha_vencimiento"):

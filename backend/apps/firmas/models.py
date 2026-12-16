@@ -68,6 +68,7 @@ class SolicitudFirma(models.Model):
 class MetodoVerificacion(models.TextChoices):
     CODIGO_CORREO = "CODIGO_CORREO", "Código de verificación enviado al correo del firmante"
     FEA_MANUAL = "FEA_MANUAL", "PDF firmado fuera del sistema con el certificado FEA y subido por el firmante"
+    FIRMAGOB = "FIRMAGOB", "Firma electrónica avanzada de FirmaGob (API del Estado)"
 
 
 class FirmaInmutable(Exception):
@@ -93,7 +94,8 @@ class Firma(models.Model):
     """
 
     documento = models.ForeignKey("documentos.Documento", on_delete=models.PROTECT, related_name="firmas")
-    version = models.OneToOneField("documentos.VersionDocumento", on_delete=models.PROTECT, related_name="firma")
+    # S-156: una versión FEA puede llevar antes las firmas de sus firmantes previos (FES).
+    version = models.ForeignKey("documentos.VersionDocumento", on_delete=models.PROTECT, related_name="firmas")
     firmante = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     cargo_firmante = models.CharField(max_length=160, blank=True, help_text="Cargo al momento de firmar (el impreso en el timbre).")
     # FES: la solicitud con el código de verificación. FEA manual (S-152): no hay solicitud.
@@ -106,6 +108,12 @@ class Firma(models.Model):
     user_agent = models.CharField(max_length=500, blank=True)
     sha256_original = models.CharField(max_length=64)
     sha256_sellado = models.CharField(max_length=64)
+    # S-156: PDF que resultó de ESTA firma y huella del PDF sobre el que se firmó
+    # (el original, o el que ya traía las firmas anteriores). Vacíos en firmas antiguas.
+    archivo_sellado = models.FileField(
+        storage=almacenamiento_privado, upload_to=ruta_firma, max_length=255, null=True, blank=True
+    )
+    sha256_entrada = models.CharField(max_length=64, blank=True)
     codigo_verificacion = models.CharField(max_length=32, unique=True)
     comprobante = models.FileField(storage=almacenamiento_privado, upload_to=ruta_firma, max_length=255)
     sha256_comprobante = models.CharField(max_length=64)

@@ -3154,3 +3154,148 @@ html[data-tema="oscuro"] .sdd-seg-cambio {
     background: #1a343c;
     color: #b2d0dc
 }
+html[data-tema="oscuro"] .sdd-previo {
+    border: 1px solid #2e3c4d;
+    background: #162933
+}
+html[data-tema="oscuro"] .sdd-previo-num {
+    background: var(--corp-soft);
+    color: #afe3f1
+}
+html[data-tema="oscuro"] .sdd-previo-nombre strong {
+    color: #c4d0e2
+}
+html[data-tema="oscuro"] .sdd-previo-nombre small {
+    color: #8c96a3
+}
+html[data-tema="oscuro"] .sdd-firmas-lista li {
+    color: #a9b6c8
+}
+html[data-tema="oscuro"] .sdd-firmas-lista li.ok {
+    color: #92dcc1
+}
+html[data-tema="oscuro"] .sdd-firmas-lista li small {
+    color: #8c96a3
+}
+html[data-tema="oscuro"] .sdd-seg-firmas>span {
+    border: 1px solid #2e3c4d;
+    background: #162933;
+    color: #a9b6c8
+}
+html[data-tema="oscuro"] .sdd-seg-firmas>span small {
+    color: #8c96a3
+}
+html[data-tema="oscuro"] .sdd-seg-firmas>span.ok {
+    border-color: #306e51;
+    background: #1a3e2c;
+    color: #92dcc1
+}
+html[data-tema="oscuro"] .sdd-eleccion-firma button {
+    border: 1px solid #324955;
+    background: #1b2028;
+    color: #a9bcd5
+}
+html[data-tema="oscuro"] .sdd-eleccion-firma button small {
+    color: #8594a4
+}
+html[data-tema="oscuro"] .sdd-eleccion-firma button:hover {
+    border-color: #0083a4
+}
+html[data-tema="oscuro"] .sdd-eleccion-firma button.activa {
+    border-color: #0083a4;
+    background: #1b383e;
+    box-shadow: inset 0 0 0 1px #0083a4
+}
+html[data-tema="oscuro"] .sdd-eleccion-firma button.activa strong {
+    color: #9adced
+}
+html[data-tema="oscuro"] .office-res-vacio {
+    color: #6f7f91
+}
+html[data-tema="oscuro"] .sdd-firmagob>p {
+    color: #9fafc1
+}
+html[data-tema="oscuro"] .office-num-pagina {
+    color: #9cb2bb
+}
+html[data-tema="oscuro"] .sdd-pasos button {
+    border: 1px solid #2a4f58;
+    background: #1b2028;
+    color: #b2d0dc
+}
+html[data-tema="oscuro"] .sdd-pasos button:hover {
+    border-color: var(--sm-celeste);
+    background: #173236
+}
+html[data-tema="oscuro"] .sdd-pasos button>b {
+    border: 1px solid #2f616d;
+    color: #5cc8e0;
+    background: #1b2028
+}
+html[data-tema="oscuro"] .sdd-pasos button small {
+    color: #849ba4
+}
+html[data-tema="oscuro"] .sdd-pasos button.activo {
+    border-color: var(--sm-celeste-osc);
+    background: #19343b;
+    box-shadow: 0 0 0 3px rgba(0,167,203,.12)
+}
+html[data-tema="oscuro"] .sdd-pasos button.activo>b {
+    background: var(--sm-celeste-osc);
+    border-color: var(--sm-celeste-osc);
+    color: #fff
+}
+html[data-tema="oscuro"] .sdd-pasos button.con-error {
+    border-color: #793434
+}
+html[data-tema="oscuro"] .sdd-pasos button.con-error>b {
+    border-color: #d92d20;
+    color: #df554b
+}
+html[data-tema="oscuro"] .sdd-redactar-cabeza {
+    border-bottom: 1px solid #213f46
+}
+html[data-tema="oscuro"] .sdd-redactar-cabeza strong {
+    color: #b8e4f3
+}
+html[data-tema="oscuro"] .sdd-redactar-cabeza small {
+    color: #849ba4
+}
+html[data-tema="oscuro"] .sdd-revisar-resumen span {
+    border: 1px solid #2a4f58;
+    background: #173035;
+    color: #b2d0dc
+}
+html[data-tema="oscuro"] .admin-row.sdd-fila-area.subarea {
+    background: #162b32
+}
+html[data-tema="oscuro"] .sdd-rama {
+    color: #7a9199
+}
+html[data-tema="oscuro"] .login-input input:-webkit-autofill,
+html[data-tema="oscuro"] .login-input input:-webkit-autofill:hover,
+html[data-tema="oscuro"] .login-input input:-webkit-autofill:focus {
+    -webkit-box-shadow: 0 0 0 1000px #1b2028 inset !important;
+    -webkit-text-fill-color: var(--sm-tinta);
+    caret-color: var(--sm-tinta)
+}
+html[data-tema="oscuro"] .sdd-editor.numerado .ProseMirror>p:not([data-sin-numero]):not(:has(>br.ProseMirror-trailingBreak:only-child))::before {
+    color: #5cc8e0
+}
+html[data-tema="oscuro"] .sdd-editor.numerado .ProseMirror>p[data-sin-numero] {
+    border-left: 2px dashed #2e575f
+}
+html[data-tema="oscuro"] .sdd-pendientes-usuario button {
+    border: 1px solid #274b53;
+    background: #1b2028
+}
+html[data-tema="oscuro"] .sdd-pendientes-usuario button:hover {
+    border-color: var(--sm-celeste);
+    background: #173236
+}
+html[data-tema="oscuro"] .sdd-pendientes-usuario strong {
+    color: #b8e4f3
+}
+html[data-tema="oscuro"] .sdd-pendientes-usuario small {
+    color: #849ba4
+}

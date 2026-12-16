@@ -24,23 +24,31 @@ class UsuarioResumenSerializer(serializers.ModelSerializer):
 
 class AreaSerializer(serializers.ModelSerializer):
     usuarios = serializers.IntegerField(source="total_usuarios", read_only=True, required=False, help_text="Usuarios activos del área.")
+    subareas = serializers.IntegerField(source="total_subareas", read_only=True, required=False, help_text="Subáreas (S-162).")
+    nombre_completo = serializers.CharField(read_only=True, help_text="«Área › Subárea» para las subáreas.")
 
     class Meta:
         model = Area
-        fields = ["id", "nombre", "activa", "usuarios", "fecha_creacion", "fecha_actualizacion"]
-        read_only_fields = ["id", "usuarios", "fecha_creacion", "fecha_actualizacion"]
+        fields = ["id", "nombre", "nombre_completo", "padre", "activa", "usuarios", "subareas", "fecha_creacion", "fecha_actualizacion"]
+        read_only_fields = ["id", "padre", "usuarios", "subareas", "fecha_creacion", "fecha_actualizacion"]
 
 
 class AreaResumenSerializer(serializers.ModelSerializer):
+    nombre_completo = serializers.CharField(read_only=True)
+
     class Meta:
         model = Area
-        fields = ["id", "nombre"]
+        fields = ["id", "nombre", "nombre_completo"]
         read_only_fields = fields
 
 
 class AreaEntradaSerializer(serializers.Serializer):
     nombre = serializers.CharField(max_length=100, required=False)
     activa = serializers.BooleanField(required=False)
+    padre = serializers.PrimaryKeyRelatedField(
+        queryset=Area.objects.all(), allow_null=True, required=False,
+        help_text="Área principal (S-162). null = área principal.",
+    )
 
 
 class UsuarioSerializer(serializers.ModelSerializer):
@@ -58,7 +66,7 @@ class UsuarioSerializer(serializers.ModelSerializer):
     class Meta:
         model = Usuario
         fields = [
-            "id", "email", "nombre", "apellidos", "cargo", "nombre_completo", "rol", "rol_etiqueta", "area", "es_aprobador",
+            "id", "email", "nombre", "apellidos", "cargo", "rut", "nombre_completo", "rol", "rol_etiqueta", "area", "es_aprobador",
             "es_firmante_autorizado", "es_firmante_fea", "permisos", "activo", "tiene_2fa",
             "requiere_2fa", "debe_cambiar_password", "ultimo_acceso", "fecha_creacion",
             "fecha_actualizacion",
@@ -71,6 +79,8 @@ class UsuarioCrearSerializer(serializers.Serializer):
     nombre = serializers.CharField(max_length=100)
     apellidos = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
     cargo = serializers.CharField(max_length=160, required=False, allow_blank=True, default="")
+    rut = serializers.CharField(max_length=14, required=False, allow_blank=True, default="",
+                                help_text="S-161: RUT del usuario (lo usa FirmaGob para firmar con FEA).")
     rol = serializers.ChoiceField(choices=Rol.choices, default=Rol.USUARIO)
     area = serializers.PrimaryKeyRelatedField(queryset=Area.objects.all(), required=False, allow_null=True, default=None)
     es_aprobador = serializers.BooleanField(default=False)
@@ -91,6 +101,7 @@ class UsuarioActualizarSerializer(serializers.Serializer):
     nombre = serializers.CharField(max_length=100, required=False)
     apellidos = serializers.CharField(max_length=150, required=False, allow_blank=True)
     cargo = serializers.CharField(max_length=160, required=False, allow_blank=True)
+    rut = serializers.CharField(max_length=14, required=False, allow_blank=True)
     rol = serializers.ChoiceField(choices=Rol.choices, required=False)
     area = serializers.PrimaryKeyRelatedField(queryset=Area.objects.all(), required=False, allow_null=True)
     es_aprobador = serializers.BooleanField(required=False)
@@ -189,3 +200,18 @@ class DirectorioSerializer(serializers.ModelSerializer):
 
 class CodigoEnviadoSerializer(serializers.Serializer):
     correo = serializers.CharField()
+
+
+class PendienteUsuarioSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    titulo = serializers.CharField()
+    estado = serializers.CharField()
+    estado_etiqueta = serializers.CharField()
+    espera = serializers.CharField(help_text="Qué falta de esta persona: su firma, su revisión o su firma previa.")
+
+
+class PendientesUsuarioSerializer(serializers.Serializer):
+    """V-06: lo que queda detenido si se desactiva a esta persona."""
+
+    total = serializers.IntegerField()
+    documentos = PendienteUsuarioSerializer(many=True)

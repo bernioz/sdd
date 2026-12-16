@@ -24,7 +24,15 @@ def firmantes_para(tipo_firma):
 def avisar_responsables(documento):
     version = documento.version_actual
     if documento.estado == Estado.EN_REVISION:
-        eventos.notificar(eventos.DOCUMENTO_POR_APROBAR, [version.aprobador], documento=documento)
+        from apps.firmas.previos import pendientes
+
+        previos = pendientes(version)
+        if previos:  # S-156: primero firman los firmantes previos; el firmante final recibe el aviso al final
+            eventos.notificar(
+                eventos.DOCUMENTO_POR_FIRMAR, previos, documento=documento, datos={"tipo_firma": TipoFirma.FES}
+            )
+        else:
+            eventos.notificar(eventos.DOCUMENTO_POR_APROBAR, [version.aprobador], documento=documento)
     elif documento.estado == Estado.POR_FIRMAR:
         eventos.notificar(  # solo al firmante asignado
             eventos.DOCUMENTO_POR_FIRMAR, [version.firmante], documento=documento,

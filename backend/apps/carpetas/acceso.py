@@ -23,6 +23,7 @@ from django.db.models import Q
 from rest_framework.exceptions import NotFound
 
 from apps.core.errores import SinPermiso
+from apps.usuarios.models import Area
 
 from .models import ORDEN_NIVEL, Carpeta, NivelAcceso
 
@@ -54,8 +55,10 @@ class ResolutorAcceso:
         self._compartidas = set()
         if self.activo and not self.es_admin and (self.area_id or self.es_firmante):
             if self.area_id:
+                # S-162: el área principal ve también las carpetas de sus subáreas activas.
+                areas = [self.area_id, *Area.objects.filter(padre_id=self.area_id, activa=True).values_list("id", flat=True)]
                 self._de_area = set(
-                    Carpeta.areas.through.objects.filter(area_id=self.area_id).values_list("carpeta_id", flat=True)
+                    Carpeta.areas.through.objects.filter(area_id__in=areas).values_list("carpeta_id", flat=True)
                 )
             self._compartidas = set(Carpeta.objects.filter(compartida=True).values_list("id", flat=True))
         self._visibles = None
@@ -153,7 +156,7 @@ def acceso_de_carpeta(carpeta):
     heredadas = []
     vistos = set()
     for cid in reversed(ancestros):
-        for area in Carpeta.objects.get(pk=cid).areas.all():
+        for area in Carpeta.objects.get(pk=cid).areas.select_related("padre"):
             if area.pk not in vistos:
                 vistos.add(area.pk)
                 heredadas.append({"area": area, "desde": {"id": cid, "nombre": nombres.get(cid)}})
@@ -166,6 +169,6 @@ def acceso_de_carpeta(carpeta):
         "compartida_heredada_de": (
             {"id": compartida_desde, "nombre": nombres.get(compartida_desde)} if compartida_desde else None
         ),
-        "areas": list(carpeta.areas.all()),
+        "areas": list(carpeta.areas.select_related("padre")),
         "areas_heredadas": heredadas,
     }

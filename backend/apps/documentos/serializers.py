@@ -18,13 +18,40 @@ class RefSerializer(serializers.Serializer):
     nombre = serializers.CharField()
 
 
+class FirmantePrevioSerializer(serializers.Serializer):
+    usuario = UsuarioResumenSerializer()
+    orden = serializers.IntegerField()
+    firmado = serializers.BooleanField()
+    fecha = serializers.DateTimeField(allow_null=True)
+
+
+def borrador_id(request, documento):
+    from apps.redaccion.services import borrador_editable
+
+    borrador = borrador_editable(getattr(request, "user", None), documento) if request else None
+    return borrador.pk if borrador else None
+
+
+def firmantes_previos(version) -> list[dict]:
+    from apps.firmas.previos import resumen
+
+    return FirmantePrevioSerializer(resumen(version), many=True).data
+
+
 class FlujoVersionSerializer(serializers.Serializer):
     requiere_aprobacion = serializers.BooleanField()
     tipo_firma = serializers.CharField()
     aprobador = UsuarioResumenSerializer(allow_null=True)
     firmante = UsuarioResumenSerializer(allow_null=True)
+    firmantes_previos = serializers.SerializerMethodField(
+        help_text="S-156: firmantes FES que firman antes del Firmante FEA, con su estado."
+    )
     origen = serializers.CharField(source="origen_flujo")
     origen_id = serializers.IntegerField(source="origen_flujo_id")
+
+    @extend_schema_field(FirmantePrevioSerializer(many=True))
+    def get_firmantes_previos(self, obj):
+        return firmantes_previos(obj)
 
 
 class VersionSerializer(serializers.ModelSerializer):
@@ -127,7 +154,8 @@ class SeguimientoSerializer(DocumentoListaSerializer):
 
     class Meta(DocumentoListaSerializer.Meta):
         fields = DocumentoListaSerializer.Meta.fields + [
-            "progreso", "firmante", "fecha_estado", "ultima_decision", "cambio_flujo_pendiente",
+            "progreso", "firmante", "fecha_estado", "ultima_decision", "cambio_flujo_pendiente", "firmantes_previos",
+            "borrador_id",
         ]
         read_only_fields = fields
 
@@ -139,6 +167,18 @@ class SeguimientoSerializer(DocumentoListaSerializer):
         from apps.flujos.cambios import resumen_pendiente
 
         return resumen_pendiente(obj)
+
+    firmantes_previos = serializers.SerializerMethodField(help_text="S-156: firmantes previos y quién ya firmó.")
+    borrador_id = serializers.SerializerMethodField(
+        help_text="S-157: borrador de «Crear archivo» del que salió (solo para su autor), para editar el texto."
+    )
+
+    def get_borrador_id(self, obj) -> int | None:
+        return borrador_id(self.context.get("request"), obj)
+
+    @extend_schema_field(FirmantePrevioSerializer(many=True))
+    def get_firmantes_previos(self, obj):
+        return firmantes_previos(obj.version_actual)
 
     def get_progreso(self, obj) -> list[dict]:
         return PasoSerializer(progreso(obj), many=True).data
@@ -183,15 +223,31 @@ class DocumentoDetalleSerializer(DocumentoListaSerializer):
         help_text="Cambio de flujo pendiente (S-155): quién lo pidió, a quién se deriva y el motivo; o null."
     )
     puede_solicitar_cambio_flujo = serializers.SerializerMethodField()
+    es_firmante_previo = serializers.SerializerMethodField(
+        help_text="S-156: el documento espera mi firma como firmante previo (firmar, pedir cambios o rechazar)."
+    )
 
     class Meta(DocumentoListaSerializer.Meta):
         fields = [f for f in DocumentoListaSerializer.Meta.fields if f != "resaltado"] + [
             "version_actual", "progreso", "migas", "mi_nivel_acceso", "puede_editar",
             "tiene_versiones_firmadas", "numero_versiones", "fecha_estado", "resumen_flujo",
             "puede_decidir", "puede_firmar", "motivo_no_puede_firmar", "acciones_firma", "solicitud_flujo_pendiente",
-            "cambio_flujo_pendiente", "puede_solicitar_cambio_flujo",
+            "cambio_flujo_pendiente", "puede_solicitar_cambio_flujo", "es_firmante_previo", "borrador_id",
         ]
         read_only_fields = fields
+
+    borrador_id = serializers.SerializerMethodField(
+        help_text="S-157: borrador de «Crear archivo» del que salió (solo para su autor), para editar el texto."
+    )
+
+    def get_borrador_id(self, obj) -> int | None:
+        return borrador_id(self.context.get("request"), obj)
+
+    def get_es_firmante_previo(self, obj) -> bool:
+        from apps.firmas.previos import es_previo_pendiente
+
+        request = self.context.get("request")
+        return bool(request) and es_previo_pendiente(request.user, obj)
 
     def get_progreso(self, obj) -> list[dict]:
         return PasoSerializer(progreso(obj), many=True).data
@@ -283,6 +339,14 @@ class DocumentoSubirSerializer(serializers.Serializer):
         help_text="«Enviar a firmar a»: obligatorio si la firma es FES (ver /firmantes-disponibles/). "
         "En FEA se asigna solo el Firmante FEA designado.",
     )
+    firmantes_previos = serializers.ListField(
+        child=serializers.CharField(allow_blank=True), required=False, default=None,
+        help_text="S-156/S-158: ids de los Firmantes FES que firman antes del firmante final, en orden. Opcional.",
+    )
+    tipo_firma = serializers.CharField(
+        max_length=10, required=False, allow_null=True, allow_blank=True, default=None,
+        help_text="S-159: en categorías con «FEA opcional», FEA para firmar con firma avanzada. Si se omite, la de la regla.",
+    )
 
 
 class NuevaVersionSerializer(serializers.Serializer):
@@ -291,6 +355,14 @@ class NuevaVersionSerializer(serializers.Serializer):
     firmante = serializers.PrimaryKeyRelatedField(
         queryset=Usuario.objects.all(), required=False, allow_null=True, default=None,
         help_text="Si se omite, se mantiene el firmante de la versión anterior (FES).",
+    )
+    firmantes_previos = serializers.ListField(
+        child=serializers.CharField(allow_blank=True), required=False, default=None,
+        help_text="S-156/S-158: ids de los Firmantes FES que firman antes del firmante final, en orden. Si se omite, se mantienen los de la versión anterior; un valor vacío los quita.",
+    )
+    tipo_firma = serializers.CharField(
+        max_length=10, required=False, allow_null=True, allow_blank=True, default=None,
+        help_text="S-159: en categorías con «FEA opcional», FEA para firmar con firma avanzada. Si se omite, la de la regla (o FEA si la versión anterior la eligió).",
     )
 
 

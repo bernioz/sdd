@@ -841,3 +841,150 @@ body:has(.login){min-width:0}
 .sdd-marca-cambio svg{color:#c27c12}
 .sdd-seg-cambio{border-left-color:#007c99;background:#eef8fb;color:#24434f}
 .sdd-alerta-acciones{margin-top:8px}
+
+/* S-156: firmantes FES previos (antes del Firmante FEA) */
+.form-grid .sdd-campo-previos{grid-column:1/3;display:flex;flex-direction:column;gap:6px}
+.form-grid .sdd-campo-previos>span{font-size:9px;font-weight:600}
+.upload-page .form-grid .sdd-campo-previos>span{font-size:10px}
+.sdd-previos{display:flex;flex-direction:column;gap:7px;min-width:0}
+.sdd-previos select{width:100%}
+.sdd-previo{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 10px;border:1px solid #d7dee7;border-radius:7px;background:#fafcfd}
+.sdd-previo-num{width:22px;height:22px;display:grid;place-items:center;flex:none;border-radius:50%;background:var(--corp-soft);color:#00495c;font-size:11px;font-weight:700}
+.sdd-previo-nombre{display:flex;flex-direction:column;flex:1;min-width:0}
+.sdd-previo-nombre strong{font-size:13px;color:#1c2738;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sdd-previo-nombre small{font-size:11px;color:#6b7686;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sdd-firmas-lista{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.sdd-firmas-lista li{display:flex;align-items:center;gap:8px;font-size:13px;color:#3c4a5e}
+.sdd-firmas-lista li>svg{flex:none}
+.sdd-firmas-lista li.ok{color:#26785a}
+.sdd-firmas-lista li small{color:#6b7686}
+.sdd-campo-previos-borrador{grid-column:1/-1;display:flex;flex-direction:column;gap:6px}
+.sdd-campo-previos-borrador>span{font-size:9px;font-weight:600}
+.sdd-seg-firmas{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.sdd-seg-firmas>span{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border:1px solid #d7dee7;border-radius:999px;background:#fafcfd;font-size:12px;color:#3c4a5e}
+.sdd-seg-firmas>span small{color:#6b7686;font-size:11px}
+.sdd-seg-firmas>span.ok{border-color:#b8e0cd;background:#eef8f3;color:#26785a}
+.sdd-seg-firmas>span.fea{border-style:dashed}
+.sdd-seg-firmas>span.fea.ok{border-style:solid}
+
+/* S-159: elección FES / FEA y plantillas de «Crear archivo» */
+.sdd-eleccion-firma{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sdd-eleccion-firma button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:10px 12px;border:1px solid #cfdce3;border-radius:8px;background:#fff;color:#2d415c;text-align:left;cursor:pointer}
+.sdd-eleccion-firma button strong{font-size:13px}
+.sdd-eleccion-firma button small{font-size:11.5px;color:#6b7d8f}
+.sdd-eleccion-firma button:hover{border-color:#0083a4}
+.sdd-eleccion-firma button.activa{border-color:#0083a4;background:#eaf8fb;box-shadow:inset 0 0 0 1px #0083a4}
+.sdd-eleccion-firma button.activa strong{color:#00647d}
+@media(max-width:620px){.sdd-eleccion-firma{grid-template-columns:1fr}}
+.sdd-datos-fila>.sdd-titulo-ancho{grid-column:span 2}
+@media(max-width:760px){.sdd-datos-fila>.sdd-titulo-ancho{grid-column:auto}}
+.office-cabecera-contrato{margin:-42px -50px 14px}
+.office-cabecera-contrato img{display:block;width:100%;height:auto}
+.office-titulo{margin:6px 0 4px;text-align:center;font-size:10px;font-weight:700;text-transform:uppercase}
+.office-lugar-fecha{margin:4px 0 16px}
+/* S-160: vista previa de la resolución */
+.office-res-logo img{display:block;width:96px;height:auto}
+.office-res-bloque{width:52%;margin:14px 0 18px auto;display:flex;flex-direction:column;gap:9px;font-size:8px;line-height:1.5}
+.office-res-seccion h4{margin:12px 0 8px;text-align:center;font-size:8.5px;font-weight:700}
+.office-res-seccion ol{margin:0;padding-left:14px;display:flex;flex-direction:column;gap:6px}
+.office-res-seccion li{text-align:justify}
+.office-res-seccion li::marker{font-weight:700}
+.office-res-seccion li p{margin:0}
+.office-res-vacio{color:#8a97a6;font-style:italic}
+.office-res-cierre{margin:16px 0 0;text-align:center;font-weight:700}
+/* S-161: firma con FirmaGob */
+.sdd-firmagob{display:flex;flex-direction:column;gap:12px;margin:4px 0 12px}
+.sdd-firmagob>p{margin:0;color:#45576b;line-height:1.5}
+.sdd-otp{max-width:220px;font-size:22px!important;letter-spacing:.35em;text-align:center;font-variant-numeric:tabular-nums}
+
+/* Texto largo: siempre pasa a la línea siguiente sin salirse del margen */
+.office-paper,.office-paper *{overflow-wrap:anywhere;word-break:break-word}
+.office-paper *,.sdd-editor-area,.sdd-editor .ProseMirror,.sdd-editor .ProseMirror *{overflow-wrap:anywhere;word-break:break-word;min-width:0}
+.sdd-editor .ProseMirror{white-space:pre-wrap}
+.office-paper{max-width:100%;box-sizing:border-box}
+
+/* Vista previa paginada (HojasPaginadas): una hoja oficio por página */
+.office-paginas{position:relative;display:flex;flex-direction:column;gap:18px}
+.office-medidor{position:absolute!important;top:0;left:0;right:0;visibility:hidden;pointer-events:none;min-height:0!important}
+.office-pagina{position:relative;flex:none;padding:0!important;overflow:hidden;min-height:0!important}
+.office-hoja-interior{position:absolute;top:0;left:0;right:0}
+.office-flujo{display:flow-root}
+.office-num-pagina{position:absolute;bottom:12px;font-size:6.5px;color:#4d6670}
+
+/* Crear archivo en tres pasos: Datos → Redactar → Revisar */
+.corporation-create-page .document-editor{overflow:clip}
+.corporation-create-page .editor-footer{position:sticky;bottom:0;z-index:6}
+.sdd-pasos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:16px 22px 0}
+.sdd-pasos button{display:flex;align-items:center;gap:11px;padding:11px 14px;border:1px solid #cfe3e8;border-radius:10px;background:#fff;text-align:left;color:#24434f;transition:.15s}
+.sdd-pasos button:hover{border-color:var(--sm-celeste);background:#f5fcfd}
+.sdd-pasos button>b{width:28px;height:28px;flex:none;display:grid;place-items:center;border-radius:50%;border:1px solid #b8dbe3;font-size:13px;color:var(--sm-celeste-osc);background:#fff}
+.sdd-pasos button>span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sdd-pasos button strong{font-size:13.5px}
+.sdd-pasos button small{font-size:11.5px;color:#6b8590}
+.sdd-pasos button.activo{border-color:var(--sm-celeste-osc);background:#eef9fc;box-shadow:0 0 0 3px rgba(0,167,203,.12)}
+.sdd-pasos button.activo>b{background:var(--sm-celeste-osc);border-color:var(--sm-celeste-osc);color:#fff}
+.sdd-pasos button.con-error{border-color:#e5a3a3}
+.sdd-pasos button.con-error>b{border-color:#d92d20;color:#d92d20}
+.corporation-create-page .sdd-datos-doc,.sdd-redactar,.sdd-revisar{grid-column:1/-1}
+.corporation-create-page .sdd-datos-doc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.corporation-create-page .sdd-datos-doc>.attachment-editor,.corporation-create-page .sdd-datos-doc>.editor-content{grid-column:auto}
+.sdd-redactar{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
+.sdd-redactar.con-hoja{grid-template-columns:minmax(0,1fr) minmax(420px,560px)}
+.sdd-redactar-editores{width:100%;max-width:920px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.sdd-redactar.con-hoja .sdd-redactar-editores{max-width:none}
+.sdd-redactar-cabeza{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-bottom:12px;border-bottom:1px solid #e3eff2}
+.sdd-redactar-cabeza>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.sdd-redactar-cabeza strong{font-size:15px;color:#0b3442;overflow-wrap:anywhere}
+.sdd-redactar-cabeza small{font-size:12px;color:#6b8590}
+.sdd-redactar .sdd-editor{overflow:clip}
+.sdd-redactar .sdd-editor-barra{position:sticky;top:72px;z-index:5}
+.sdd-redactar .sdd-editor-area{max-height:none;min-height:420px;overflow:visible}
+.sdd-redactar .sdd-editor .ProseMirror{min-height:390px}
+.sdd-redactar .body-block-heading>span{font-size:13px}
+.sdd-redactar .body-block-heading small{font-size:12px}
+.sdd-redactar-hoja{position:sticky;top:88px}
+.sdd-redactar-hoja .office-paper-scroll{max-height:calc(100vh - 230px)!important}
+.sdd-revisar{display:flex;flex-direction:column;gap:14px}
+.sdd-revisar-resumen{display:flex;flex-wrap:wrap;gap:8px}
+.sdd-revisar-resumen span{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border:1px solid #cfe3e8;border-radius:8px;background:#f7fcfd;font-size:12.5px;color:#24434f}
+.sdd-revisar .office-preview-shell{max-width:860px;width:100%;margin:0 auto}
+.sdd-revisar .office-paper-scroll{max-height:none!important;zoom:1.3}
+@media(max-width:1200px){.sdd-redactar.con-hoja{grid-template-columns:minmax(0,1fr)}.sdd-redactar-hoja{position:static}}
+@media(max-width:900px){.sdd-pasos{grid-template-columns:1fr}.corporation-create-page .sdd-datos-doc{grid-template-columns:1fr}.sdd-revisar .office-paper-scroll{zoom:1}}
+
+/* S-162: subáreas en Administración › Áreas */
+.sdd-areas-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sdd-areas-toolbar .sdd-input{flex:1 1 260px}
+.sdd-areas-toolbar .sdd-select{flex:0 1 240px}
+.sdd-areas-ayuda{padding:0 16px 10px;font-size:12.5px}
+.admin-row.sdd-fila-area.subarea{background:#fafdfe}
+.admin-row.sdd-fila-area.subarea strong{padding-left:26px;font-weight:600}
+.admin-row.sdd-fila-area strong small{margin-left:6px;font-weight:500;font-size:11.5px}
+.sdd-rama{color:#7c939b;font-weight:400}
+
+/* Ingreso: el autocompletado del navegador no pinta un bloque de color pegado al texto */
+.login-input input{padding:0 4px}
+.login-input input:-webkit-autofill,.login-input input:-webkit-autofill:hover,.login-input input:-webkit-autofill:focus{-webkit-box-shadow:0 0 0 1000px #fff inset!important;-webkit-text-fill-color:var(--sm-tinta);caret-color:var(--sm-tinta);transition:background-color 9999s ease-out 0s}
+
+/* S-163: numeración visible en los editores de la resolución y párrafos «sin número» */
+.sdd-editor.numerado .ProseMirror{counter-reset:parrafo}
+.sdd-editor.numerado .ProseMirror>p:not([data-sin-numero]):not(:has(>br.ProseMirror-trailingBreak:only-child))::before{counter-increment:parrafo;content:counter(parrafo) ".";display:inline-block;min-width:1.8em;font-weight:700;color:var(--sm-celeste-osc)}
+.sdd-editor.numerado .ProseMirror>p[data-sin-numero]{padding-left:1.8em;border-left:2px dashed #c7dfe4;margin-left:2px}
+.sdd-editor-barra .sdd-sin-numero{font-size:12px;font-weight:700;white-space:nowrap}
+.office-res-seccion li.sin-numero{list-style:none}
+
+/* V-06 / S-163: documentos que esperan a la persona que se va a desactivar */
+.sdd-pendientes-usuario{display:flex;flex-direction:column;gap:8px}
+.sdd-pendientes-usuario ul{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto}
+.sdd-pendientes-usuario button{width:100%;display:flex;flex-direction:column;gap:2px;padding:8px 11px;border:1px solid #d5e7eb;border-radius:8px;background:#fff;text-align:left}
+.sdd-pendientes-usuario button:hover{border-color:var(--sm-celeste);background:#f5fcfd}
+.sdd-pendientes-usuario strong{font-size:13px;color:#0b3442;overflow-wrap:anywhere}
+.sdd-pendientes-usuario small{font-size:11.5px;color:#6b8590}
+
+/* S-164: Carlito (libre, mismas medidas que Calibri) es la fuente del PDF; la vista previa la
+   usa si el equipo no tiene Calibri, para que los cortes de línea se parezcan al PDF. */
+@font-face{font-family:Carlito;src:url(/fuentes/Carlito-Regular.ttf) format("truetype");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:Carlito;src:url(/fuentes/Carlito-Bold.ttf) format("truetype");font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:Carlito;src:url(/fuentes/Carlito-Italic.ttf) format("truetype");font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:Carlito;src:url(/fuentes/Carlito-BoldItalic.ttf) format("truetype");font-weight:700;font-style:italic;font-display:swap}
+.office-paper{font-family:Calibri,Carlito,Arial,sans-serif}

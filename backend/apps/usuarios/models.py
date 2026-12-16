@@ -27,6 +27,12 @@ class Area(models.Model):
 
     nombre = models.CharField(max_length=100)
     activa = models.BooleanField(default=True)
+    # S-162: subáreas de un solo nivel. Quien está en el área principal ve también las
+    # carpetas de sus subáreas; quien está en una subárea solo ve las suyas.
+    padre = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="subareas",
+        help_text="Área principal; vacío si esta es un área principal.",
+    )
     fecha_creacion = models.DateTimeField(auto_now_add=True)
     fecha_actualizacion = models.DateTimeField(auto_now=True)
 
@@ -34,10 +40,21 @@ class Area(models.Model):
         verbose_name = "área"
         verbose_name_plural = "áreas"
         ordering = ["nombre"]
-        constraints = [models.UniqueConstraint(Lower("nombre"), name="area_nombre_unico")]
+        # S-164: el nombre no se repite entre las áreas principales ni entre las subáreas de una
+        # misma área; sí puede repetirse bajo áreas distintas («Finanzas › Administración»).
+        constraints = [
+            models.UniqueConstraint(Lower("nombre"), condition=Q(padre__isnull=True), name="area_nombre_unico"),
+            models.UniqueConstraint(Lower("nombre"), "padre", condition=Q(padre__isnull=False),
+                                    name="subarea_nombre_unico"),
+        ]
 
     def __str__(self):
-        return self.nombre
+        return self.nombre_completo
+
+    @property
+    def nombre_completo(self):
+        """«Área › Subárea» para las subáreas; el nombre a secas para las principales."""
+        return f"{self.padre.nombre} › {self.nombre}" if self.padre_id else self.nombre
 
 
 class UsuarioManager(BaseUserManager):
@@ -83,6 +100,8 @@ class Usuario(AbstractBaseUser):
     nombre = models.CharField(max_length=100)
     apellidos = models.CharField(max_length=150, blank=True)
     cargo = models.CharField(max_length=160, blank=True, help_text="Se imprime en el timbre de firma.")
+    # S-161: FirmaGob identifica al firmante por su RUN. Formato 12.345.678-9 (validado).
+    rut = models.CharField("RUT", max_length=12, blank=True)
     rol = models.CharField(max_length=20, choices=Rol.choices, default=Rol.USUARIO)
     area = models.ForeignKey(Area, null=True, blank=True, on_delete=models.PROTECT, related_name="usuarios")
     es_aprobador = models.BooleanField(default=False)

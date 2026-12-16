@@ -213,10 +213,10 @@ class DocumentoViewSet(
         version = self._version(documento, numero)
         original = request.query_params.get("original") in ("true", "1")
         archivo = services.abrir_para_descarga(self.ctx, documento, version, modo, original=original)
-        sellado = version.firmada and bool(version.archivo_sellado) and not original
+        sellado = bool(version.archivo_sellado) and not original  # S-156: también con firmas previas
         nombre = version.nombre_original
         if sellado:
-            nombre = nombre.rsplit(".", 1)[0] + " (firmado).pdf"
+            nombre = nombre.rsplit(".", 1)[0] + (" (firmado).pdf" if version.firmada else " (con firmas previas).pdf")
         respuesta = FileResponse(
             archivo,
             as_attachment=(modo == services.MODO_DESCARGA),

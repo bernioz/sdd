@@ -105,7 +105,7 @@ class CarpetaViewSet(
     @extend_schema(responses=CarpetaSerializer(many=True), summary="Árbol completo visible (sin paginar)")
     @action(detail=False, methods=["get"], pagination_class=None)
     def arbol(self, request):
-        qs = self.get_queryset().order_by("profundidad", "nombre").prefetch_related("areas")
+        qs = self.get_queryset().order_by("profundidad", "nombre").prefetch_related("areas__padre")
         return Response(CarpetaSerializer(qs, many=True, context=self.get_serializer_context()).data)
 
     @extend_schema(

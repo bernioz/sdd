@@ -18,6 +18,7 @@ def _ajustes_de_prueba(settings, tmp_path):
     settings.ALMACENAMIENTO_PRIVADO_DIR = tmp_path / "privado"
     settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
     settings.CELERY_TASK_ALWAYS_EAGER = True
+    settings.FIRMAGOB_ACTIVO = False  # S-161: las pruebas nunca llaman a FirmaGob de verdad
     settings.OTP_EMAIL_THROTTLE_FACTOR = 0
     settings.MFA_ESPERA_REENVIO_SEGUNDOS = 0
     settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}

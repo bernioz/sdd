@@ -31,6 +31,7 @@ from .serializers import (
     FirmaSerializer,
     InicioFEASerializer,
     InicioFirmaSerializer,
+    FirmaGobSerializer,
     SubirFEASerializer,
     IntegridadFirmaSerializer,
     PorFirmarSerializer,
@@ -43,6 +44,8 @@ class FirmantesDisponiblesView(ListAPIView):
     """
     Opciones del campo «Enviar a firmar a» (FES): Firmantes autorizados activos,
     sin el propio usuario. En FEA no se elige: se asigna el Firmante FEA designado.
+    Con `?previos=1` (S-156), las opciones de «Firmantes FES previos»: sin el
+    Firmante FEA designado, que firma al final.
     """
 
     serializer_class = FirmanteDisponibleSerializer
@@ -51,7 +54,10 @@ class FirmantesDisponiblesView(ListAPIView):
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return Usuario.objects.none()
-        return reglas.firmantes_disponibles(excluir=[self.request.user])
+        excluir = [self.request.user]
+        if self.request.query_params.get("previos") in ("1", "true"):
+            excluir.append(reglas._firmante_fea())
+        return reglas.firmantes_disponibles(excluir=excluir)
 
 
 class PorFirmarFilter(django_filters.FilterSet):
@@ -261,6 +267,26 @@ class SubirFirmaFEAView(APIView):
         entrada = SubirFEASerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         firma = fea.firmar_fea_manual(Contexto.desde_request(request), documento, entrada.validated_data["archivo"])
+        return Response(FirmaSerializer(firma, context={"request": request}).data, status=201)
+
+
+class FirmaGobFEAView(APIView):
+    @extend_schema(
+        request=FirmaGobSerializer,
+        responses={201: FirmaSerializer},
+        summary="Firmar con FEA a través de FirmaGob (S-161)",
+        description=(
+            "El Firmante FEA asignado firma con su certificado de FirmaGob: el sistema envía el PDF pendiente "
+            "(con los timbres previos) y el OTP de su app; el PDF firmado que devuelve FirmaGob queda como el "
+            "archivo firmado de la versión y el documento pasa a Firmado. Errores de FirmaGob con códigos "
+            "`firmagob_*` (OTP inválido, certificado, no disponible)."
+        ),
+    )
+    def post(self, request, pk):
+        documento = _documento(request, pk, "firma_fea_firmagob")
+        entrada = FirmaGobSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        firma = fea.firmar_fea_firmagob(Contexto.desde_request(request), documento, entrada.validated_data["otp"] or None)
         return Response(FirmaSerializer(firma, context={"request": request}).data, status=201)
 
 

@@ -77,6 +77,9 @@ class VistaTimbreSerializer(serializers.Serializer):
     version = serializers.IntegerField()
     paginas = PaginaPDFSerializer(many=True)
     zona = ZonaTimbreSerializer(help_text="Posición por defecto del timbre.")
+    y_minima = serializers.FloatField(
+        default=0, help_text="S-156: el timbre no puede bajar de esta altura (pie reservado a las leyendas)."
+    )
 
 
 class ConfirmacionSerializer(serializers.Serializer):
@@ -98,14 +101,21 @@ class FirmaSerializer(serializers.ModelSerializer):
     version = serializers.IntegerField(source="version.numero", read_only=True)
     metodo_etiqueta = serializers.CharField(source="get_metodo_display", read_only=True)
     estado_validez = serializers.SerializerMethodField()
+    es_firma_previa = serializers.SerializerMethodField(
+        help_text="S-156: firma FES de un firmante previo en un documento FEA (no cierra el documento)."
+    )
 
     class Meta:
         model = Firma
         fields = [
             "id", "version", "firmante", "tipo_firma", "metodo", "metodo_etiqueta", "fecha", "ip",
             "codigo_verificacion", "sha256_original", "sha256_sellado", "estado_validez", "detalle_fea",
+            "es_firma_previa",
         ]
         read_only_fields = fields
+
+    def get_es_firma_previa(self, obj) -> bool:
+        return obj.tipo_firma != obj.version.tipo_firma
 
     def get_estado_validez(self, obj) -> str:
         from .services import estado_integridad
@@ -181,8 +191,17 @@ class AvisoCertificadoFEASerializer(serializers.Serializer):
 
 
 class InicioFEASerializer(serializers.Serializer):
-    metodo = serializers.CharField(help_text="Siempre «manual»: descargar, firmar fuera y subir (S-152).")
+    metodo = serializers.CharField(help_text="«firmagob» (S-161: firma con la API de FirmaGob) o «manual» (S-152).")
+    requiere_otp = serializers.BooleanField(help_text="FirmaGob atendida: pide el OTP de la app del firmante.")
+    ambiente_pruebas = serializers.BooleanField(help_text="FirmaGob en ambiente de pruebas: la firma NO es válida.")
+    falta_rut = serializers.BooleanField(help_text="El firmante no tiene RUT registrado (FirmaGob no puede firmar).")
+    muy_grande_firmagob = serializers.BooleanField(help_text="S-163: el PDF supera el tope de 5 MB por solicitud de FirmaGob.")
     aviso_certificado = serializers.CharField(allow_null=True, help_text="Advertencia si el certificado registrado falta o venció.")
+
+
+class FirmaGobSerializer(serializers.Serializer):
+    otp = serializers.CharField(max_length=8, required=False, allow_blank=True, default="",
+                                help_text="Código OTP de la app FirmaGob del firmante (firma atendida).")
 
 
 class SubirFEASerializer(serializers.Serializer):

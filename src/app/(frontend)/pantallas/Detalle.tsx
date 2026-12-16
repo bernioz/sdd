@@ -9,7 +9,7 @@ import { Alerta, Avatar, Button, Cargando, FileMark, Icon, Info, Modal, Status, 
 import { rutaCarpeta } from './Documentos'
 import { ModalDecision, ModalSolicitudFlujo } from './Decision'
 import { FirmaFEA, FirmaFES } from './Firmar'
-import { Etiquetas, SelectorFirmante } from './Subir'
+import { Etiquetas, SelectorFirmante, SelectorFirmantesPrevios } from './Subir'
 
 type Tab = 'Información' | 'Versiones' | 'Actividad' | 'Aprobaciones' | 'Firmas'
 
@@ -53,10 +53,12 @@ function TabInfo({ doc, onEditar }: { doc: DocumentoDetalle; onEditar: () => voi
       <Info label="Vencimiento" value={fecha(doc.fecha_vencimiento)} warning={!!venceProx}/><Info label="Tu acceso" value={doc.puede_editar ? 'Puedes modificarlo' : 'Solo lectura'}/></div>
     <div className="info-section"><h3>Flujo</h3>
       <Info label="Aprobación" value={f.requiere_aprobacion ? `Sí · ${f.aprobador?.nombre_completo ?? 'sin aprobador'}` : 'No requiere'}/>
-      <Info label="Firma" value={TIPOS_FIRMA[f.tipo_firma]}/>{f.firmante && <Info label="Firmante asignado" value={f.firmante.nombre_completo}/>}
+      <Info label="Firma" value={TIPOS_FIRMA[f.tipo_firma]}/>{f.firmante && <Info label={f.firmantes_previos.length ? (f.tipo_firma === 'FEA' ? 'Firmante FEA (al final)' : 'Firmante final') : 'Firmante asignado'} value={f.firmante.nombre_completo}/>}
+      {f.firmantes_previos.length > 0 && <div className="sdd-firmantes-previos"><small className="sdd-ayuda">Firman antes, en cualquier orden (FES):</small>
+        <ul className="sdd-firmas-lista">{f.firmantes_previos.map(p => <li key={p.usuario.id} className={p.firmado ? 'ok' : ''}><Icon name={p.firmado ? 'check' : 'clock'} size={14}/><span>{p.usuario.nombre_completo}</span><small>{p.firmado ? `firmó ${fechaHora(p.fecha!)}` : 'pendiente'}</small></li>)}</ul></div>}
       <Info label="Regla aplicada" value={f.origen === 'categoria' ? 'Por categoría' : f.origen === 'carpeta' ? 'Por carpeta' : f.origen === 'solicitud' ? 'Cambio de flujo aceptado' : f.origen}/></div>
     <div className="info-section"><h3>Etiquetas</h3><div className="tags">{doc.etiquetas.length ? doc.etiquetas.map(t => <span key={t}>{t}</span>) : <small>Sin etiquetas</small>}</div></div>
-    <div className="info-section"><h3>Visibilidad</h3><div className="confidential"><Icon name={doc.visibilidad === 'RESTRINGIDO' ? 'lock' : 'users'}/><span><strong>{doc.visibilidad === 'RESTRINGIDO' ? 'Restringido' : 'Público'}</strong><small>{doc.visibilidad === 'RESTRINGIDO' ? 'Solo el autor, el firmante, el aprobador y los administradores' : 'Visible para quienes tienen acceso a la carpeta'}</small></span></div></div>
+    <div className="info-section"><h3>Visibilidad</h3><div className="confidential"><Icon name={doc.visibilidad === 'RESTRINGIDO' ? 'lock' : 'users'}/><span><strong>{doc.visibilidad === 'RESTRINGIDO' ? 'Restringido' : 'Público'}</strong><small>{doc.visibilidad === 'RESTRINGIDO' ? 'Solo el autor, los firmantes, el aprobador y los administradores' : 'Visible para quienes tienen acceso a la carpeta'}</small></span></div></div>
   </div>
 }
 
@@ -66,11 +68,13 @@ function TabVersiones({ doc, onNueva }: { doc: DocumentoDetalle; onNueva: () => 
   const verificar = async (n: number) => {
     try { const r = await api<Integridad>(`/documentos/${doc.id}/versiones/${n}/integridad/`); setIntegridad(s => ({ ...s, [n]: r })) } catch (e) { setIntegridad(s => ({ ...s, [n]: mensajeDe(e) })) }
   }
-  const { usuario } = useApp()
+  const { usuario, ir } = useApp()
   const lista = [...(versiones.datos ?? [])].sort((a, b) => b.numero - a.numero)
   // S-153: un documento firmado ya no se modifica; solo el administrador puede corregirlo.
   const firmado = doc.firmado || doc.tiene_versiones_firmadas
-  return <div className="tab-body versions"><div className="section-label"><h3>Historial de versiones</h3>{doc.puede_editar && (!firmado || esAdmin(usuario)) && <Button variant="secondary" icon="upload" onClick={onNueva}>{firmado ? 'Corregir con nueva versión' : 'Nueva versión'}</Button>}</div>
+  return <div className="tab-body versions"><div className="section-label"><h3>Historial de versiones</h3><span className="sdd-acciones">
+    {doc.borrador_id && doc.puede_editar && !firmado && <Button variant="secondary" icon="edit" onClick={() => ir('crear', { borradorId: doc.borrador_id!, desde: 'detalle' })} title="Edita el texto del oficio y guárdalo como una nueva versión">Editar texto</Button>}
+    {doc.puede_editar && (!firmado || esAdmin(usuario)) && <Button variant="secondary" icon="upload" onClick={onNueva}>{firmado ? 'Corregir con nueva versión' : 'Subir nueva versión'}</Button>}</span></div>
     {versiones.cargando ? <Cargando/> : versiones.error ? <Alerta>{versiones.error}</Alerta> : lista.map(v => { const r = integridad[v.numero]; return <div className="version" key={v.id}><div className="version-dot"/><div>
       <div><strong>v{v.numero}</strong>{v.es_actual && <span>Versión actual</span>}{v.firmada && <span className="locked-version"><Icon name="lock" size={9}/> Firmada</span>}
         <a title={v.firmada ? 'Descargar PDF firmado' : 'Descargar versión'} href={urlApi(`/documentos/${doc.id}/versiones/${v.numero}/descargar/`)}><Icon name="download" size={16}/></a>
@@ -129,8 +133,9 @@ function TabFirmas({ doc, onFirmarFES, onFirmarFEA }: { doc: DocumentoDetalle; o
       <Info label="Método" value={f.metodo_etiqueta}/><Info label="Código" value={f.codigo_verificacion}/><Info label="Validez" value={f.estado_validez}/>
       {f.detalle_fea && <>
         <Info label="Firma digital detectada" value={f.detalle_fea.firmas_detectadas.map(x => [x.nombre || 'Sin nombre', x.formato].filter(Boolean).join(' · ')).join('; ') || '—'}/>
-        <Info label="Archivo subido" value={f.detalle_fea.archivo_subido}/>
-        {!f.detalle_fea.conserva_original && <small className="sdd-ayuda">El PDF firmado no conserva byte a byte el original (algunas herramientas reescriben el archivo al firmar). Revisa que su contenido sea el mismo.</small>}
+        {f.detalle_fea.archivo_subido && <Info label="Archivo subido" value={f.detalle_fea.archivo_subido}/>}
+        {f.detalle_fea.proveedor && <Info label="Firmado con" value={`${f.detalle_fea.proveedor} · ${f.detalle_fea.ambiente ?? ''}${f.detalle_fea.id_solicitud ? ` · solicitud ${f.detalle_fea.id_solicitud}` : ''}`}/>}
+        {!f.detalle_fea.proveedor && !f.detalle_fea.conserva_original && <small className="sdd-ayuda">El PDF firmado no conserva byte a byte el original (algunas herramientas reescriben el archivo al firmar). Revisa que su contenido sea el mismo.</small>}
         {f.detalle_fea.aviso_certificado && <small className="sdd-ayuda">Al firmar: {f.detalle_fea.aviso_certificado}</small>}
         <small className="sdd-ayuda">Se comprobó que el PDF trae una firma digital; el certificado no se validó en el sistema.</small>
       </>}
@@ -177,13 +182,15 @@ function ModalEditar({ doc, onClose, onListo }: { doc: DocumentoDetalle; onClose
   </Modal>
 }
 
-function ModalNuevaVersion({ doc, onClose, onListo }: { doc: DocumentoDetalle; onClose: () => void; onListo: (d: DocumentoDetalle) => void }) {
+export function ModalNuevaVersion({ doc, onClose, onListo }: { doc: DocumentoDetalle; onClose: () => void; onListo: (d: DocumentoDetalle) => void }) {
   const { usuario } = useApp()
   const [archivo, setArchivo] = useState<File | null>(null)
   const [nota, setNota] = useState('')
   const [firmante, setFirmante] = useState(doc.version_actual.flujo.firmante ? String(doc.version_actual.flujo.firmante.id) : '')
+  const [previos, setPrevios] = useState<number[]>(doc.version_actual.flujo.firmantes_previos.map(p => p.usuario.id))
   const { ocupado, error, ejecutar } = useAccion()
   const fes = doc.version_actual.flujo.tipo_firma === 'FES'
+  const fea = doc.version_actual.flujo.tipo_firma === 'FEA'
   const guardar = async (e: FormEvent) => {
     e.preventDefault()
     if (!archivo) return
@@ -191,6 +198,9 @@ function ModalNuevaVersion({ doc, onClose, onListo }: { doc: DocumentoDetalle; o
     form.append('archivo', archivo)
     if (nota) form.append('nota_cambios', nota)
     if (fes && firmante) form.append('firmante', firmante)
+    // S-156/S-158: se envía siempre la lista (vacía = sin firmantes previos).
+    const elegidos = previos.filter(id => fea || String(id) !== firmante)
+    if (fes || fea) (elegidos.length ? elegidos.map(String) : ['']).forEach(v => form.append('firmantes_previos', v))
     let d: DocumentoDetalle | null = null
     if (await ejecutar(async () => { d = await api<DocumentoDetalle>(`/documentos/${doc.id}/versiones/`, { form }) })) onListo(d!)
   }
@@ -200,7 +210,8 @@ function ModalNuevaVersion({ doc, onClose, onListo }: { doc: DocumentoDetalle; o
       {(doc.firmado || doc.tiene_versiones_firmadas) && <Alerta tipo="aviso">Este documento ya está firmado. Como administrador puedes subir una versión corregida: la firmada se conserva intacta, el flujo de revisión y firma vuelve a empezar y la corrección queda registrada en el registro de actividad. Úsalo solo para arreglar errores.</Alerta>}
       <label className="sdd-campo"><span>Archivo</span><input type="file" accept=".pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg" onChange={e => setArchivo(e.target.files?.[0] ?? null)} required/></label>
       <label className="sdd-campo"><span>Nota de cambios (opcional)</span><textarea value={nota} onChange={e => setNota(e.target.value)} maxLength={500}/></label>
-      {fes && <label className="sdd-campo"><span>Enviar a firmar a</span><SelectorFirmante valor={firmante} onChange={setFirmante} excluir={usuario.id}/></label>}
+      {fes && <label className="sdd-campo"><span>Enviar a firmar a</span><SelectorFirmante valor={firmante} onChange={v => { setFirmante(v); setPrevios(ps => ps.filter(id => String(id) !== v)) }} excluir={usuario.id}/></label>}
+      {(fes || fea) && <div className="sdd-campo"><span>{fea ? 'Firmantes FES previos' : 'Otros firmantes FES (firman antes)'}</span><SelectorFirmantesPrevios tipo={fea ? 'FEA' : 'FES'} valor={previos} onChange={setPrevios} excluir={fes && firmante ? [doc.propietario.id, usuario.id, Number(firmante)] : [doc.propietario.id, usuario.id]}/></div>}
     </form>
   </Modal>
 }
@@ -265,6 +276,7 @@ export function Detalle() {
     {modal === 'editar' && <ModalEditar doc={d} onClose={() => setModal(null)} onListo={n => actualizar(n, 'Información actualizada.')}/>}
     {modal === 'version' && <ModalNuevaVersion doc={d} onClose={() => setModal(null)} onListo={n => actualizar(n, 'Nueva versión subida.')}/>}
     {modal === 'decision' && <ModalDecision documentoId={d.id} titulo={d.titulo} tipoFirma={d.version_actual.flujo.tipo_firma} onClose={() => setModal(null)}
+      firmantePrevio={d.es_firmante_previo} onFirmar={() => setModal('fes')}
       onCambioSolicitado={() => { setModal(null); avisar('Cambio de flujo solicitado.'); doc.recargar(); refrescarPanel() }}
       onListo={(n, firmar) => {
         actualizar(n, n.estado === 'POR_FIRMAR' ? 'Documento aprobado: quedó listo para tu firma.' : 'Decisión registrada.')

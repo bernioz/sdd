@@ -3,10 +3,15 @@ Proceso de aprobación (CU-02, HU-20 a HU-24).
 
 Solo decide el aprobador asignado a la versión (decisión C-02). Los
 administradores ven la bandeja completa, pero en modo lectura.
+
+S-156: si la versión tiene firmantes previos, cada uno que aún no firma puede
+rechazarla o pedir cambios (su «aprobación» es firmar). El aprobador (Firmante
+FEA) decide recién cuando firmaron todos.
 """
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 
 from apps.auditoria import acciones
 from apps.auditoria.services import registrar_evento
@@ -26,13 +31,31 @@ NO_ES_APROBADOR_ASIGNADO = "no_es_aprobador_asignado"
 SEPARACION_FUNCIONES = "separacion_de_funciones"
 SOLICITUD_FLUJO_PENDIENTE = "solicitud_flujo_pendiente"
 MENSAJE_SOLICITUD_PENDIENTE = "Hay un cambio de flujo pendiente: espera a que se acepte o rechace."
+PREVIO_APRUEBA_FIRMANDO = "previo_aprueba_firmando"
 
 
-def bloqueo_para_decidir(usuario, documento):
-    """None si `usuario` puede decidir; si no, (código, mensaje)."""
+def _faltan(version):
+    from apps.firmas.previos import pendientes
+
+    nombres = [u.nombre_completo for u in pendientes(version)]
+    return ", ".join(nombres)
+
+
+def bloqueo_para_decidir(usuario, documento, decision=None):
+    """None si `usuario` puede decidir (`decision`, si se indica); si no, (código, mensaje)."""
+    from apps.firmas.previos import FIRMAS_PREVIAS_PENDIENTES, es_previo_pendiente, hay_pendientes
+
     version = documento.version_actual
     if documento.estado != Estado.EN_REVISION or documento.en_papelera:
         return NO_EN_REVISION, "El documento no está en revisión."
+    if es_previo_pendiente(usuario, documento):  # S-156
+        if decision == Decision.APROBADO:
+            return PREVIO_APRUEBA_FIRMANDO, "Para dar tu visto bueno, firma el documento."
+        from .cambios import hay_solicitud_pendiente
+
+        if hay_solicitud_pendiente(documento):
+            return SOLICITUD_FLUJO_PENDIENTE, MENSAJE_SOLICITUD_PENDIENTE
+        return None
     if not usuario.puede_aprobar:
         return SIN_PERMISO_APROBADOR, "No tienes el permiso Aprobador."
     if version.aprobador_id != usuario.pk:
@@ -43,6 +66,8 @@ def bloqueo_para_decidir(usuario, documento):
             "No puedes aprobar un documento del que eres autor (separación de funciones). "
             "Solicita un cambio de flujo para reasignar el aprobador."
         )
+    if hay_pendientes(version):
+        return FIRMAS_PREVIAS_PENDIENTES, f"Antes deben firmar: {_faltan(version)}."
     from .cambios import hay_solicitud_pendiente
 
     if hay_solicitud_pendiente(documento):  # S-155: sigue en la bandeja, pero no se decide hasta resolverlo
@@ -51,14 +76,21 @@ def bloqueo_para_decidir(usuario, documento):
 
 
 def bandeja(usuario):
-    """Pendientes de revisión (HU-20): los propios para un aprobador; todos para un administrador."""
+    """
+    Pendientes de revisión (HU-20): los propios para un aprobador; todos para un administrador.
+    S-156: los que esperan mi firma como firmante previo; al aprobador le llegan cuando firmaron todos.
+    """
+    from apps.firmas.previos import q_previo_pendiente, q_sin_previos_pendientes
+
     qs = Documento.objects.filter(estado=Estado.EN_REVISION, en_papelera=False).select_related(
         "version_actual", "version_actual__aprobador", "categoria", "autor", "carpeta"
     )
     if usuario.es_admin:
         return qs.order_by("fecha_estado")
     if usuario.puede_aprobar:
-        return qs.filter(version_actual__aprobador=usuario).order_by("fecha_estado")
+        return qs.filter(
+            (Q(version_actual__aprobador=usuario) & q_sin_previos_pendientes()) | q_previo_pendiente(usuario)
+        ).order_by("fecha_estado")
     raise SinPermiso(
         "La bandeja de aprobaciones es solo para aprobadores y administradores.", codigo=SIN_PERMISO_APROBADOR
     )
@@ -79,7 +111,7 @@ def decidir(ctx, documento, decision, comentario=""):
     with transaction.atomic():
         Documento.objects.select_for_update().filter(pk=documento.pk).first()
         doc = Documento.objects.select_related("version_actual", "version_actual__aprobador").get(pk=documento.pk)
-        bloqueo = bloqueo_para_decidir(ctx.actor, doc)
+        bloqueo = bloqueo_para_decidir(ctx.actor, doc, decision)
         if bloqueo:
             codigo, mensaje = bloqueo
             if codigo == NO_EN_REVISION:

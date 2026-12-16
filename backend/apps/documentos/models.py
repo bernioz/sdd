@@ -226,3 +226,28 @@ class VersionDocumento(models.Model):
         if self.firmada:
             raise VersionInmutable("Una versión firmada no se puede eliminar.")
         return super().delete(*args, **kwargs)
+
+
+class FirmantePrevio(models.Model):
+    """
+    Firmante FES que firma ANTES del Firmante FEA (S-156). Solo en versiones con
+    firma FEA: los firmantes previos firman en cualquier orden y, cuando firmaron
+    todos, el documento llega al Firmante FEA (`VersionDocumento.firmante`).
+    `orden` guarda la posición elegida por el autor (hoy no se exige el orden).
+    """
+
+    version = models.ForeignKey(VersionDocumento, on_delete=models.PROTECT, related_name="firmantes_previos")
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    orden = models.PositiveSmallIntegerField()
+
+    class Meta:
+        ordering = ["orden"]
+        verbose_name = "firmante previo"
+        verbose_name_plural = "firmantes previos"
+        constraints = [
+            models.UniqueConstraint(fields=["version", "usuario"], name="firmante_previo_unico"),
+            models.UniqueConstraint(fields=["version", "orden"], name="firmante_previo_orden_unico"),
+        ]
+
+    def __str__(self):
+        return f"{self.version} · {self.usuario} ({self.orden})"

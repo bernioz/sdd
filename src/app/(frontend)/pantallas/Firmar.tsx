@@ -58,7 +58,7 @@ function UbicarTimbre({ documentoId, onCambio }: { documentoId: number; onCambio
   const escala = anchoPx / W // píxeles por punto
   const mover = (z: ZonaTimbre) => {
     const p = vista.paginas[z.pagina]
-    const nueva = { ...z, x: limitar(z.x, 0, p.ancho - z.ancho), y: limitar(z.y, 0, p.alto - z.alto) }
+    const nueva = { ...z, x: limitar(z.x, 0, p.ancho - z.ancho), y: limitar(z.y, Math.min(vista.y_minima ?? 0, p.alto - z.alto), p.alto - z.alto) }
     setZona(nueva)
     const d = vista.zona
     onCambio(nueva.pagina === d.pagina && Math.abs(nueva.x - d.x) < 0.5 && Math.abs(nueva.y - d.y) < 0.5 ? null : nueva)
@@ -147,12 +147,14 @@ export function FirmaFES({ documentoId, titulo, onClose, onFirmado }: { document
 
   const cabecera = <div className="sign-doc-summary"><FileMark type="PDF" color="red" large/><div><strong>{titulo}</strong><span>{inicio ? `Versión ${inicio.resumen.version} · ${inicio.resumen.nombre_archivo}` : 'Documento por firmar'}</span><small>{TIPOS_FIRMA.FES}</small></div></div>
 
-  if (paso === 'listo' && firma) return <Modal titulo="Documento firmado correctamente" onClose={onClose} footer={<>
+  if (paso === 'listo' && firma) return <Modal titulo={firma.es_firma_previa ? 'Tu firma quedó registrada' : 'Documento firmado correctamente'} onClose={onClose} footer={<>
     <a className="button secondary" href={urlApi(`/firmas/${firma.id}/comprobante/`)}><Icon name="download" size={17}/><span>Descargar comprobante</span></a>
-    <a className="button secondary" href={urlApi(`/documentos/${documentoId}/descargar/`)}><Icon name="download" size={17}/><span>PDF firmado</span></a>
+    <a className="button secondary" href={urlApi(`/documentos/${documentoId}/descargar/`)}><Icon name="download" size={17}/><span>{firma.es_firma_previa ? 'PDF con las firmas' : 'PDF firmado'}</span></a>
     {/* Desde «Por firmar» el documento ya no está en la lista: se abre su detalle. */}
     <Button onClick={() => { onClose(); abrirDocumento(documentoId) }}>Ver documento</Button></>}>
-    <div className="sdd-resultado ok"><span><Icon name="check" size={28}/></span><p>La firma quedó registrada y el documento está bloqueado.</p></div>
+    <div className="sdd-resultado ok"><span><Icon name="check" size={28}/></span><p>{firma.es_firma_previa
+      ? 'Tu firma quedó registrada. Cuando firmen todos los firmantes previos, el documento llega al firmante final para su revisión y firma.'
+      : 'La firma quedó registrada y el documento está bloqueado.'}</p></div>
     <div className="signature-receipt"><div><small>Firmante</small><strong>{firma.firmante.nombre_completo}</strong></div><div><small>Tipo</small><strong>{TIPOS_FIRMA.FES}</strong></div><div><small>Fecha y hora</small><strong>{fechaHora(firma.fecha)}</strong></div><div><small>Código de verificación</small><strong>{firma.codigo_verificacion}</strong></div></div>
   </Modal>
 
@@ -186,9 +188,14 @@ export function FirmaFES({ documentoId, titulo, onClose, onFirmado }: { document
  * del sistema con su certificado y sube el PDF firmado. El sistema exige que traiga
  * una firma digital; el certificado registrado solo genera un aviso.
  */
+type InicioFEA = { metodo: 'firmagob' | 'manual'; aviso_certificado: string | null; requiere_otp: boolean; ambiente_pruebas: boolean; falta_rut: boolean; muy_grande_firmagob: boolean }
+
 export function FirmaFEA({ documentoId, titulo, onClose, onFirmado }: { documentoId: number; titulo: string; onClose: () => void; onFirmado?: () => void }) {
   const { abrirDocumento } = useApp()
-  const [inicio, setInicio] = useState<{ metodo: string; aviso_certificado: string | null } | null>(null)
+  const [inicio, setInicio] = useState<InicioFEA | null>(null)
+  // S-161: con FirmaGob se firma aquí mismo; la subida manual queda como respaldo.
+  const [manual, setManual] = useState(false)
+  const [otp, setOtp] = useState('')
   const [errorInicio, setErrorInicio] = useState('')
   const [descargado, setDescargado] = useState(false)
   const [archivo, setArchivo] = useState<File | null>(null)
@@ -198,7 +205,7 @@ export function FirmaFEA({ documentoId, titulo, onClose, onFirmado }: { document
   const [ocupado, setOcupado] = useState(false)
 
   useEffect(() => {
-    api<{ metodo: string; aviso_certificado: string | null }>(`/documentos/${documentoId}/firma-fea/iniciar/`, { method: 'POST' })
+    api<InicioFEA>(`/documentos/${documentoId}/firma-fea/iniciar/`, { method: 'POST' })
       .then(setInicio).catch(e => setErrorInicio(mensajeDe(e)))
   }, [documentoId])
 
@@ -213,10 +220,18 @@ export function FirmaFEA({ documentoId, titulo, onClose, onFirmado }: { document
     } catch (e) { setError(mensajeDe(e)) } finally { setOcupado(false) }
   }
 
+  const firmarFirmaGob = async () => {
+    setOcupado(true); setError('')
+    try {
+      setFirma(await api<Firma>(`/documentos/${documentoId}/firma-fea/firmagob/`, { method: 'POST', json: { otp: otp.trim() } }))
+      onFirmado?.()
+    } catch (e) { setError(mensajeDe(e)); setOtp('') } finally { setOcupado(false) }
+  }
+
   if (firma) return <Modal titulo="Documento firmado con FEA" onClose={onClose} footer={<>
     <a className="button secondary" href={urlApi(`/firmas/${firma.id}/comprobante/`)}><Icon name="download" size={17}/><span>Descargar comprobante</span></a>
     <Button onClick={() => { onClose(); abrirDocumento(documentoId) }}>Ver documento</Button></>}>
-    <div className="sdd-resultado ok"><span><Icon name="check" size={28}/></span><p>Se guardó el PDF firmado y el documento quedó Firmado y bloqueado. Desde ahora, «Descargar» entrega el PDF que subiste.</p></div>
+    <div className="sdd-resultado ok"><span><Icon name="check" size={28}/></span><p>{firma.metodo === 'FIRMAGOB' ? 'FirmaGob firmó el documento con tu certificado. Quedó Firmado y bloqueado; «Descargar» entrega el PDF firmado.' : 'Se guardó el PDF firmado y el documento quedó Firmado y bloqueado. Desde ahora, «Descargar» entrega el PDF que subiste.'}</p></div>
     <div className="signature-receipt"><div><small>Firmante</small><strong>{firma.firmante.nombre_completo}</strong></div><div><small>Tipo</small><strong>{TIPOS_FIRMA.FEA}</strong></div><div><small>Fecha y hora</small><strong>{fechaHora(firma.fecha)}</strong></div><div><small>Código de registro</small><strong>{firma.codigo_verificacion}</strong></div></div>
   </Modal>
 
@@ -224,10 +239,35 @@ export function FirmaFEA({ documentoId, titulo, onClose, onFirmado }: { document
     <div className="sdd-resultado aviso"><span><Icon name="warning" size={26}/></span><p>{errorInicio}</p></div>
   </Modal>
 
+  const otpValido = !inicio?.requiere_otp || /^\d{6,8}$/.test(otp.trim())
+  // S-163: si el PDF no cabe en FirmaGob (5 MB por solicitud), se va directo a la subida manual.
+  const firmagobDisponible = inicio?.metodo === 'firmagob' && !inicio.muy_grande_firmagob
+  if (firmagobDisponible && !manual) return <Modal ancho={600} eyebrow="FIRMA ELECTRÓNICA AVANZADA · FIRMAGOB" titulo="Firmar con FEA" subtitulo={titulo} onClose={onClose} footer={<>
+    <Button variant="secondary" icon="upload" onClick={() => { setManual(true); setError('') }}>Subir PDF firmado</Button>
+    <span className="sdd-espacio"/>
+    <Button variant="ghost" onClick={onClose}>Cancelar</Button>
+    <Button icon="shield" onClick={firmarFirmaGob} disabled={!otpValido || !confirmo || ocupado || inicio.falta_rut}>{ocupado ? 'Firmando en FirmaGob...' : 'Firmar con FirmaGob'}</Button></>}>
+    <Alerta onClose={() => setError('')}>{error}</Alerta>
+    {inicio.ambiente_pruebas && <Alerta tipo="aviso">Ambiente de PRUEBAS de FirmaGob: el documento quedará firmado en el sistema, pero esa firma no tiene validez legal.</Alerta>}
+    {inicio.falta_rut && <Alerta>Tu perfil no tiene RUT registrado y FirmaGob lo necesita para firmar. Pide al administrador que lo agregue en Administración › Usuarios.</Alerta>}
+    {inicio.aviso_certificado && <Alerta tipo="aviso">{inicio.aviso_certificado} Puedes firmar igual; quedará anotado.</Alerta>}
+    <div className="sdd-firmagob">
+      <p>El documento se firmará con tu certificado de FirmaGob, la firma electrónica avanzada del Estado. Se envía el PDF tal como está pendiente (con las firmas previas) y tu firma visible queda en el espacio del firmante.</p>
+      {inicio.requiere_otp
+        ? <label className="sdd-campo"><span>Código OTP de tu app FirmaGob</span>
+            <input className="sdd-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={otp} onChange={e => { setOtp(e.target.value.replace(/\D/g, '')); setError('') }} placeholder="000000" autoFocus/>
+            <small className="sdd-ayuda">Abre la app con la que registraste tu firma y escribe el código que aparece. Cambia cada pocos segundos.</small></label>
+        : <p className="sdd-ayuda">Firma desatendida: no se pide código OTP.</p>}
+    </div>
+    <label className="sdd-check"><input type="checkbox" checked={confirmo} onChange={e => setConfirmo(e.target.checked)}/>Confirmo que revisé el documento y quiero firmarlo con mi firma electrónica avanzada. Quedará Firmado y bloqueado.</label>
+  </Modal>
+
   return <Modal ancho={640} eyebrow="FIRMA ELECTRÓNICA AVANZADA" titulo="Firmar con FEA" subtitulo={titulo} onClose={onClose} footer={<>
+    {firmagobDisponible && <><Button variant="secondary" icon="shield" onClick={() => { setManual(false); setError('') }}>Volver a FirmaGob</Button><span className="sdd-espacio"/></>}
     <Button variant="ghost" onClick={onClose}>Cancelar</Button>
     <Button icon="shield" onClick={subir} disabled={!inicio || !archivo || !confirmo || ocupado}>{ocupado ? 'Subiendo...' : 'Subir PDF firmado'}</Button></>}>
     <Alerta onClose={() => setError('')}>{error}</Alerta>
+    {inicio?.metodo === 'firmagob' && inicio.muy_grande_firmagob && <Alerta tipo="aviso">Este PDF es demasiado pesado para FirmaGob, que acepta hasta 5 MB por solicitud. Fírmalo con tu herramienta FEA y súbelo aquí.</Alerta>}
     {inicio?.aviso_certificado && <Alerta tipo="aviso">{inicio.aviso_certificado} Puedes firmar igual; quedará anotado.</Alerta>}
     <ol className="sdd-fea-pasos">
       <li className={descargado ? 'hecho' : ''}><strong>Descarga el documento</strong><span>Es la versión aprobada, tal como está pendiente de firma.</span>

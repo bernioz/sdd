@@ -12,7 +12,33 @@ from apps.core.errores import Conflicto, ErrorNegocio, SinPermiso
 
 from .models import Area, DesignacionFirmanteFEA, Rol, Usuario
 
-CAMPOS_EDITABLES = ("email", "nombre", "apellidos", "cargo", "rol", "area", "es_aprobador")
+CAMPOS_EDITABLES = ("email", "nombre", "apellidos", "cargo", "rut", "rol", "area", "es_aprobador")
+
+
+def normalizar_rut(valor):
+    """S-161: «12345678-5» / «12.345.678-5» → «12.345.678-5»; vacío → «». Valida el dígito verificador."""
+    import re
+
+    limpio = re.sub(r"[^0-9kK]", "", valor or "").upper()
+    if not limpio:
+        return ""
+    cuerpo, dv = limpio[:-1], limpio[-1]
+    if not cuerpo.isdigit() or not 6 <= len(cuerpo) <= 8:
+        raise ErrorNegocio("El RUT no es válido.", codigo="rut_invalido", detalles={"rut": ["El RUT no es válido."]})
+    suma, factor = 0, 2
+    for d in reversed(cuerpo):
+        suma += int(d) * factor
+        factor = 2 if factor == 7 else factor + 1
+    esperado = {11: "0", 10: "K"}.get(11 - suma % 11, str(11 - suma % 11))
+    if dv != esperado:
+        raise ErrorNegocio("El dígito verificador del RUT no es correcto.", codigo="rut_invalido",
+                           detalles={"rut": ["El dígito verificador del RUT no es correcto."]})
+    return f"{int(cuerpo):,}".replace(",", ".") + f"-{dv}"
+
+
+def _validar_rut_libre(rut, excluir_pk=None):
+    if rut and Usuario.objects.filter(rut=rut).exclude(pk=excluir_pk).exists():
+        raise Conflicto("Ya existe un usuario con ese RUT.", codigo="rut_duplicado")
 
 
 def _foto(usuario):
@@ -46,7 +72,7 @@ def _hay_otro_admin_activo(usuario):
 
 @transaction.atomic
 def crear_usuario(ctx, *, email, nombre, password_temporal, apellidos="", cargo="", rol=Rol.USUARIO, area=None,
-                  es_aprobador=False, confirmar_reasignacion=False):
+                  es_aprobador=False, confirmar_reasignacion=False, rut=""):
     """
     Crea un usuario con contraseña temporal. Si el perfil es Firmante FEA, se le
     designa como tal (exige confirmar si ya hay otro; el anterior pasa a Firmante FES).
@@ -55,11 +81,14 @@ def crear_usuario(ctx, *, email, nombre, password_temporal, apellidos="", cargo=
     email = email.strip().lower()
     _validar_email_libre(email)
     _validar_area(area)
+    rut = normalizar_rut(rut)
+    _validar_rut_libre(rut)
     usuario = Usuario(
         email=email,
         nombre=nombre,
         apellidos=apellidos,
         cargo=(cargo or "").strip(),
+        rut=rut,
         # El perfil FEA lo asigna la designación, para mantenerlos sincronizados.
         rol=Rol.FIRMANTE_FES if rol == Rol.FIRMANTE_FEA else rol,
         area=area,
@@ -91,6 +120,9 @@ def actualizar_usuario(ctx, usuario, *, confirmar_reasignacion=False, **cambios)
         _validar_email_libre(cambios["email"], excluir_pk=usuario.pk)
     if "area" in cambios:
         _validar_area(cambios["area"])
+    if "rut" in cambios:
+        cambios["rut"] = normalizar_rut(cambios["rut"])
+        _validar_rut_libre(cambios["rut"], excluir_pk=usuario.pk)
 
     for campo, valor in cambios.items():
         setattr(usuario, campo, valor)
@@ -118,6 +150,36 @@ def actualizar_usuario(ctx, usuario, *, confirmar_reasignacion=False, **cambios)
 
 
 @transaction.atomic
+def pendientes_del_usuario(usuario, limite=20):
+    """
+    V-06 / S-163: documentos que esperan la revisión o la firma de `usuario` (firmante
+    asignado, aprobador o firmante previo). Se muestran antes de desactivarlo: si se
+    desactiva, quedan detenidos hasta que su autor pida un cambio de flujo (S-155).
+    """
+    from django.db.models import Q
+
+    from apps.documentos.constantes import Estado
+    from apps.documentos.models import Documento
+    from apps.firmas.previos import q_previo_pendiente
+
+    q_firma = Q(estado=Estado.POR_FIRMAR, version_actual__firmante=usuario)
+    q_revision = Q(estado=Estado.EN_REVISION, version_actual__aprobador=usuario)
+    q_previo = q_previo_pendiente(usuario) & Q(estado__in=[Estado.EN_REVISION, Estado.POR_FIRMAR])
+    qs = Documento.objects.filter(en_papelera=False).filter(q_firma | q_revision | q_previo).distinct()
+    total = qs.count()
+    documentos = []
+    for doc in qs.select_related("version_actual").order_by("fecha_estado")[:limite]:
+        if doc.estado == Estado.POR_FIRMAR and doc.version_actual.firmante_id == usuario.pk:
+            espera = "Su firma"
+        elif doc.estado == Estado.EN_REVISION and doc.version_actual.aprobador_id == usuario.pk:
+            espera = "Su revisión"
+        else:
+            espera = "Su firma previa"
+        documentos.append({"id": doc.pk, "titulo": doc.titulo, "estado": doc.estado,
+                           "estado_etiqueta": doc.get_estado_display(), "espera": espera})
+    return {"total": total, "documentos": documentos}
+
+
 def desactivar_usuario(ctx, usuario, motivo=""):
     """
     Un usuario desactivado no puede iniciar sesión y pierde de inmediato las
@@ -277,23 +339,50 @@ def revocar_firmante_fea(ctx, motivo=""):
 # --------------------------------------------------------------------------- #
 # Áreas
 # --------------------------------------------------------------------------- #
-def _validar_nombre_area(nombre, excluir_pk=None):
+def _validar_nombre_area(nombre, excluir_pk=None, padre=None):
+    """S-164: único entre las áreas principales, o entre las subáreas de la misma área."""
     nombre = (nombre or "").strip()
     if not nombre:
         raise ErrorNegocio("El nombre del área es obligatorio.", codigo="validacion")
-    qs = Area.objects.filter(nombre__iexact=nombre)
+    qs = Area.objects.filter(nombre__iexact=nombre, padre=padre)
     if excluir_pk:
         qs = qs.exclude(pk=excluir_pk)
     if qs.exists():
-        raise Conflicto("Ya existe un área con ese nombre.", codigo="area_duplicada")
+        donde = f"en «{padre.nombre}»" if padre else "entre las áreas principales"
+        raise Conflicto(f"Ya existe un área con ese nombre {donde}.", codigo="area_duplicada")
     return nombre
 
 
+def _validar_padre(padre, area=None):
+    """S-162: la subárea cuelga de un área principal activa; un solo nivel."""
+    if padre is None:
+        return None
+    padre = Area.objects.get(pk=padre.pk)  # estado actual, no el de la instancia recibida
+    if area is not None and padre.pk == area.pk:
+        raise ErrorNegocio("Un área no puede estar dentro de sí misma.", codigo="area_circular")
+    if padre.padre_id is not None:
+        raise ErrorNegocio(
+            f"«{padre.nombre}» ya es una subárea: solo se permite un nivel de subáreas.", codigo="subarea_anidada"
+        )
+    if not padre.activa:
+        raise ErrorNegocio(f"El área «{padre.nombre}» está desactivada.", codigo="area_inactiva")
+    if area is not None and area.subareas.exists():
+        raise ErrorNegocio(
+            "Esta área tiene subáreas: no puede pasar a ser subárea de otra.", codigo="area_con_subareas"
+        )
+    return padre
+
+
+def _foto_area(area):
+    return {"nombre": area.nombre, "activa": area.activa, "padre": area.padre_id}
+
+
 @transaction.atomic
-def crear_area(ctx, *, nombre):
+def crear_area(ctx, *, nombre, padre=None):
     _exigir_admin(ctx)
-    area = Area.objects.create(nombre=_validar_nombre_area(nombre))
-    registrar_evento(ctx, acciones.AREA_CREADA, area, {"nombre": area.nombre})
+    padre = _validar_padre(padre)
+    area = Area.objects.create(nombre=_validar_nombre_area(nombre, padre=padre), padre=padre)
+    registrar_evento(ctx, acciones.AREA_CREADA, area, _foto_area(area))
     return area
 
 
@@ -301,13 +390,15 @@ def crear_area(ctx, *, nombre):
 def actualizar_area(ctx, area, **cambios):
     _exigir_admin(ctx)
     area = Area.objects.select_for_update().get(pk=area.pk)
-    antes = {"nombre": area.nombre, "activa": area.activa}
-    if "nombre" in cambios:
-        area.nombre = _validar_nombre_area(cambios["nombre"], excluir_pk=area.pk)
+    antes = _foto_area(area)
+    if "padre" in cambios and (cambios["padre"].pk if cambios["padre"] else None) != area.padre_id:
+        area.padre = _validar_padre(cambios["padre"], area)
+    if "nombre" in cambios or "padre" in cambios:  # al mover el área, su nombre no debe chocar en el destino
+        area.nombre = _validar_nombre_area(cambios.get("nombre", area.nombre), excluir_pk=area.pk, padre=area.padre)
     if "activa" in cambios:
         area.activa = cambios["activa"]
     area.save()
-    despues = {"nombre": area.nombre, "activa": area.activa}
+    despues = _foto_area(area)
     if antes != despues:
         registrar_evento(ctx, acciones.AREA_ACTUALIZADA, area, {"antes": antes, "despues": despues})
     return area

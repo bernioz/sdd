@@ -3,7 +3,7 @@ Reglas de flujo: categorías, regla por defecto de carpeta y resolución del
 flujo que corresponde a un documento (RN-01, RN-02).
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from django.db import IntegrityError, transaction
 
@@ -11,7 +11,7 @@ from apps.auditoria import acciones
 from apps.auditoria.services import registrar_evento
 from apps.core.errores import Conflicto, ErrorNegocio, SinPermiso
 
-from .models import Categoria, ReglaCarpeta, TipoFirma
+from .models import Categoria, Plantilla, ReglaCarpeta, TipoFirma
 
 ORIGEN_CATEGORIA = "categoria"
 ORIGEN_CARPETA = "carpeta"
@@ -26,6 +26,7 @@ class FlujoResuelto:
     origen: str  # "categoria" | "carpeta"
     origen_id: int
     origen_nombre: str
+    fea_opcional: bool = False  # S-159: FES por defecto; quien sube puede elegir FEA
 
     @property
     def requiere_firma(self):
@@ -112,6 +113,8 @@ def _foto_categoria(c):
         "requiere_aprobacion": c.requiere_aprobacion,
         "tipo_firma": c.tipo_firma,
         "aprobador_id": c.aprobador_id,
+        "fea_opcional": c.fea_opcional,
+        "plantilla": c.plantilla,
         "activa": c.activa,
     }
 
@@ -135,6 +138,11 @@ def _normalizar_regla_categoria(categoria):
             "(sin regla: se usará la regla de la carpeta).",
             codigo="regla_incompleta",
         )
+    if categoria.fea_opcional and categoria.tipo_firma != TipoFirma.FES:
+        raise ErrorNegocio(
+            "La FEA opcional solo se aplica a categorías con firma electrónica simple (FES).",
+            codigo="fea_opcional_sin_fes",
+        )
     if categoria.tiene_regla:
         _validar_regla(categoria.requiere_aprobacion, categoria.tipo_firma, categoria.aprobador)
     elif categoria.aprobador_id:
@@ -143,7 +151,7 @@ def _normalizar_regla_categoria(categoria):
 
 @transaction.atomic
 def crear_categoria(ctx, *, nombre, descripcion="", requiere_aprobacion=None, tipo_firma=None, aprobador=None,
-                    activa=True):
+                    activa=True, fea_opcional=False, plantilla=Plantilla.SIN_FORMATO):
     _exigir_admin(ctx)
     categoria = Categoria(
         nombre=nombre.strip(),
@@ -151,6 +159,8 @@ def crear_categoria(ctx, *, nombre, descripcion="", requiere_aprobacion=None, ti
         requiere_aprobacion=requiere_aprobacion,
         tipo_firma=tipo_firma,
         aprobador=aprobador,
+        fea_opcional=fea_opcional,
+        plantilla=plantilla,
         activa=activa,
         creada_por=ctx.actor,
     )
@@ -251,6 +261,22 @@ def _flujo(requiere_aprobacion, tipo_firma, aprobador, **origen):
     )
 
 
+def elegir_firma(flujo, tipo_firma=None):
+    """
+    S-159: en categorías con «FEA opcional», quien crea o sube el documento
+    elige FES (por defecto) o FEA. En las demás categorías el flujo lo decide
+    la regla y lo enviado se ignora (RN-01).
+    """
+    if not flujo.fea_opcional or not tipo_firma or tipo_firma == flujo.tipo_firma:
+        return flujo
+    if tipo_firma == TipoFirma.FEA:
+        return replace(flujo, tipo_firma=TipoFirma.FEA)
+    raise ErrorNegocio(
+        "Esta categoría no permite elegir el tipo de firma.", codigo="firma_no_elegible",
+        detalles={"tipo_firma": tipo_firma},
+    )
+
+
 def resolver_flujo(categoria, carpeta, *, validar=True):
     """
     Decide el flujo de un documento (RN-01): primero la regla de la categoría;
@@ -265,6 +291,7 @@ def resolver_flujo(categoria, carpeta, *, validar=True):
             origen=ORIGEN_CATEGORIA,
             origen_id=categoria.pk,
             origen_nombre=categoria.nombre,
+            fea_opcional=categoria.fea_opcional and categoria.tipo_firma == TipoFirma.FES,
         )
     else:
         regla = regla_carpeta_efectiva(carpeta)

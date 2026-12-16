@@ -1,23 +1,22 @@
 """
-Borradores de «Crear archivo» (oficios y memorándums).
+Borradores de «Crear archivo». El diseño del PDF lo da la plantilla de la
+categoría elegida (S-159: Oficio, Memorándum, Contrato o Sin formato).
 
 Un borrador es PRIVADO de quien lo crea: ningún otro usuario (ni un
 administrador) lo ve por la API. Al «crear el archivo» se genera el PDF y se
-sube como un documento normal; el borrador se elimina.
+sube como un documento normal. S-157: el borrador NO se elimina: queda
+vinculado al documento para que su autor pueda editar el texto y guardarlo
+como una nueva versión (ya no aparece en la lista de borradores).
 """
 
 import uuid
 
 from django.conf import settings
+from django.contrib.postgres.fields import ArrayField
 from django.db import models
 from django.utils import timezone
 
 from apps.core.almacenamiento import almacenamiento_privado
-
-
-class Formato(models.TextChoices):
-    OFICIO = "OFICIO", "Oficio"
-    MEMORANDUM = "MEMORANDUM", "Memorándum"
 
 
 def cuerpo_vacio():
@@ -26,7 +25,6 @@ def cuerpo_vacio():
 
 class Borrador(models.Model):
     propietario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="borradores")
-    formato = models.CharField(max_length=12, choices=Formato.choices, default=Formato.OFICIO)
     titulo = models.CharField(max_length=255, blank=True)
     materia = models.CharField(max_length=300, blank=True)
     fecha = models.DateField(null=True, blank=True)
@@ -37,7 +35,11 @@ class Borrador(models.Model):
     remitente_organizacion = models.CharField(max_length=240, blank=True)
     distribucion = models.CharField(max_length=2000, blank=True)
     # Documento del editor (formato JSON de TipTap/ProseMirror), validado en contenido.py.
+    # En una resolución (S-160), `cuerpo` es la parte RESUELVO.
     cuerpo = models.JSONField(default=cuerpo_vacio)
+    # S-160: secciones VISTOS y CONSIDERANDO de una resolución (mismo formato que el cuerpo).
+    vistos = models.JSONField(default=cuerpo_vacio)
+    considerando = models.JSONField(default=cuerpo_vacio)
 
     # Destino elegido (se puede dejar para el final).
     carpeta = models.ForeignKey("carpetas.Carpeta", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
@@ -45,7 +47,15 @@ class Borrador(models.Model):
     firmante = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
+    # S-156 (solo FEA): ids de los Firmantes FES que firman antes del Firmante FEA, en orden.
+    firmantes_previos = ArrayField(models.PositiveIntegerField(), default=list, blank=True)
+    # S-159: "" = la firma de la categoría; "FEA" si la categoría tiene «FEA opcional» y se eligió.
+    tipo_firma = models.CharField(max_length=3, blank=True, default="")
     visibilidad = models.CharField(max_length=12, default="PUBLICO")
+    # S-157: documento que se generó desde este borrador (su texto editable).
+    documento = models.OneToOneField(
+        "documentos.Documento", null=True, blank=True, on_delete=models.SET_NULL, related_name="borrador_origen"
+    )
 
     fecha_creacion = models.DateTimeField(auto_now_add=True)
     fecha_actualizacion = models.DateTimeField(auto_now=True)

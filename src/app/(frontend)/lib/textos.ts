@@ -34,7 +34,7 @@ export const ACCIONES: Record<string, string> = {
   'documento.archivo_rechazado': 'Archivo rechazado', 'documento.restringido_acceso_admin': 'Acceso de administrador a un documento restringido',
   'firma.codigo_enviado': 'Solicitó el código de firma', 'firma.codigo_fallido': 'Código de firma incorrecto',
   'firma.codigo_bloqueado': 'Bloqueo por intentos de firma', 'firma.codigo_verificado': 'Verificó el código de firma',
-  'firma.cancelada': 'Canceló la firma', 'documento.firmado': 'Firmó el documento',
+  'firma.cancelada': 'Canceló la firma', 'documento.firmado': 'Firmó el documento', 'documento.firma_previa': 'Firmó como firmante previo',
   'firma.certificado_fea_registrado': 'Registró el certificado FEA', 'firma.comprobante_descargado': 'Descargó el comprobante de firma',
   'firma.integridad_verificada': 'Verificó la integridad de una firma', 'auditoria.verificada': 'Verificó la cadena de auditoría',
 }

@@ -1,5 +1,9 @@
 # Firma electrónica avanzada (FEA)
 
+**S-161 (16/12/2026): FirmaGob integrado en ambiente de pruebas.** Con `FIRMAGOB_ACTIVO=true`, «Firmar con FEA» firma
+con la API de FirmaGob (`POST /documentos/{id}/firma-fea/firmagob/` `{otp}`; cliente en `apps/firmas/firmagob.py`). La
+opción manual de abajo sigue disponible como respaldo. Variables en `.env.example`; supuestos y pendientes en S-161.
+
 **Estado (15/12/2026, S-152): implementada la opción A, manual, sin validación criptográfica.**
 
 - `POST /documentos/{id}/firma-fea/iniciar/`: valida que el usuario sea el Firmante FEA asignado (no el autor), que el

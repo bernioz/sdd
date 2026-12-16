@@ -58,6 +58,8 @@ def _inline(nodo, contador):
 
 def _parrafo(nodo, contador):
     limpio = {"type": "paragraph"}
+    if (nodo.get("attrs") or {}).get("sinNumero") is True:  # S-163: párrafo de continuación en la resolución
+        limpio["attrs"] = {"sinNumero": True}
     contenido = [_inline(h, contador) for h in _hijos(nodo) if isinstance(h, dict)]
     if contenido:
         limpio["content"] = contenido

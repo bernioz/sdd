@@ -18,6 +18,7 @@ urlpatterns = [
          name="firma-cancelar"),
     path("documentos/<int:pk>/firma-fea/iniciar/", views.IniciarFirmaFEAView.as_view(), name="firma-fea-iniciar"),
     path("documentos/<int:pk>/firma-fea/subir/", views.SubirFirmaFEAView.as_view(), name="firma-fea-subir"),
+    path("documentos/<int:pk>/firma-fea/firmagob/", views.FirmaGobFEAView.as_view(), name="firma-fea-firmagob"),
     path("firmante-fea/certificado/", views.CertificadoFEAView.as_view(), name="certificado-fea"),
     path("firmas/<int:pk>/comprobante/", views.ComprobanteView.as_view(), name="firma-comprobante"),
     path("firmas/<int:pk>/integridad/", views.IntegridadFirmaView.as_view(), name="firma-integridad"),

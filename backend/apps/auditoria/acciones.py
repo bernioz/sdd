@@ -66,6 +66,7 @@ FIRMA_CODIGO_BLOQUEADO = "firma.codigo_bloqueado"
 FIRMA_CODIGO_VERIFICADO = "firma.codigo_verificado"
 FIRMA_CANCELADA = "firma.cancelada"
 DOCUMENTO_FIRMADO = "documento.firmado"
+FIRMA_PREVIA = "documento.firma_previa"  # S-156: firmó un firmante previo; el flujo sigue
 # Firma electrónica avanzada (FEA)
 CERTIFICADO_FEA_REGISTRADO = "firma.certificado_fea_registrado"
 

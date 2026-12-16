@@ -30,7 +30,7 @@ export function Borradores() {
         filas.map(b => <div className="sdd-borrador" key={b.id}>
           <button className="sdd-borrador-abrir" onClick={() => abrir(b.id)}>
             <FileMark type="DOC" color="blue"/>
-            <span><strong>{b.titulo || 'Sin título'}</strong><small>{b.formato_etiqueta}{b.materia && ` · ${b.materia}`}</small></span>
+            <span><strong>{b.titulo || 'Sin título'}</strong><small>{b.categoria?.nombre ?? 'Sin categoría'}{b.materia && ` · ${b.materia}`}</small></span>
           </button>
           <span className="sdd-borrador-destino">{b.carpeta ? <><Icon name="folder" size={14}/>{b.carpeta.nombre}</> : <i>Sin carpeta elegida</i>}{b.anexos > 0 && <small>{b.anexos} anexo{b.anexos > 1 ? 's' : ''}</small>}</span>
           <span title={fechaHora(b.fecha_actualizacion)}>Editado {haceCuanto(b.fecha_actualizacion)}</span>

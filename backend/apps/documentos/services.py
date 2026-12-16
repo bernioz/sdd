@@ -15,9 +15,10 @@ from apps.carpetas.models import NivelAcceso
 from apps.core.almacenamiento import almacenamiento_privado
 from apps.core.antivirus import obtener_antivirus
 from apps.core.errores import ErrorNegocio
+from apps.firmas import previos as firmas_previas
 from apps.firmas.reglas import resolver_firmante
 from apps.flujos.models import TipoFirma
-from apps.flujos.services import resolver_flujo
+from apps.flujos.services import elegir_firma, resolver_flujo
 
 from .acceso import exigir_acceso
 from .constantes import (
@@ -84,7 +85,8 @@ def _guardar_archivo(version, archivo):
     return version.archivo.name
 
 
-def _crear_version(ctx, documento, numero, archivo, validado, flujo, nota_cambios, firmante, zona_firma=None):
+def _crear_version(ctx, documento, numero, archivo, validado, flujo, nota_cambios, firmante, zona_firma=None,
+                   previos=()):
     version = VersionDocumento(
         documento=documento,
         numero=numero,
@@ -105,6 +107,7 @@ def _crear_version(ctx, documento, numero, archivo, validado, flujo, nota_cambio
     )
     _guardar_archivo(version, archivo)
     version.save()
+    firmas_previas.crear_previos(version, previos)  # S-156
     return version
 
 
@@ -119,6 +122,7 @@ def _datos_version(version):
             "tipo_firma": version.tipo_firma,
             "aprobador_id": version.aprobador_id,
             "firmante_id": version.firmante_id,
+            "firmantes_previos_ids": list(version.firmantes_previos.values_list("usuario_id", flat=True)),
             "origen": version.origen_flujo,
             "origen_id": version.origen_flujo_id,
         },
@@ -146,20 +150,23 @@ class _LimpiezaSiFalla:
 
 # ------------------------------------------------------------------ subida --
 def subir_documento(ctx, *, archivo, carpeta, categoria, titulo="", etiquetas=None, fecha_vencimiento=None,
-                    visibilidad=None, firmante=None, zona_firma=None):
+                    visibilidad=None, firmante=None, zona_firma=None, firmantes_previos=None, tipo_firma=None):
     """
     CU-01. El flujo lo decide el sistema por la categoría (o la carpeta); el
     usuario no lo marca (RN-01). El documento nace como versión 1 en Borrador y
     el sistema lo encamina de inmediato (HU-17). Si requiere firma, el autor
-    elige el firmante (FES) o se asigna el Firmante FEA designado.
+    elige el firmante (FES) o se asigna el Firmante FEA designado; con FEA puede
+    agregar firmantes FES que firman antes (S-156). En categorías con «FEA
+    opcional», `tipo_firma="FEA"` cambia la firma FES por FEA (S-159).
     """
     resolutor = ResolutorAcceso(ctx.actor)
     resolutor.exigir(carpeta, NivelAcceso.EDICION)  # CU-01 A2
     if not categoria.activa:
         raise ErrorNegocio("La categoría está desactivada.", codigo="categoria_inactiva")
-    flujo = resolver_flujo(categoria, carpeta)  # CU-01 A3
+    flujo = elegir_firma(resolver_flujo(categoria, carpeta), tipo_firma)  # CU-01 A3, S-159
     validado = validar_archivo(archivo, solo_pdf=flujo.solo_pdf)  # CU-01 A1
     firmante = resolver_firmante(flujo.tipo_firma, firmante, autor=ctx.actor)
+    previos = firmas_previas.resolver_previos(flujo.tipo_firma, firmantes_previos, firmante=firmante, autor=ctx.actor)
     etiquetas = normalizar_etiquetas(etiquetas)
     _validar_vencimiento(fecha_vencimiento)
     _escanear(ctx, archivo, {"carpeta_id": carpeta.pk})
@@ -175,7 +182,7 @@ def subir_documento(ctx, *, archivo, carpeta, categoria, titulo="", etiquetas=No
             fecha_vencimiento=fecha_vencimiento,
             visibilidad=visibilidad or Visibilidad.PUBLICO,
         )
-        version = _crear_version(ctx, documento, 1, archivo, validado, flujo, "", firmante, zona_firma)
+        version = _crear_version(ctx, documento, 1, archivo, validado, flujo, "", firmante, zona_firma, previos)
         limpieza.archivos.append(version.archivo.name)
         documento.version_actual = version
         documento.save(update_fields=["version_actual", "fecha_actualizacion"])
@@ -198,7 +205,24 @@ def _firmante_heredado(documento, flujo):
     return None
 
 
-def subir_nueva_version(ctx, documento, *, archivo, nota_cambios="", firmante=None):
+def _firma_heredada(documento, flujo):
+    """S-159: si la versión anterior se eligió con FEA (FEA opcional), la nueva sigue con FEA."""
+    anterior = documento.version_actual
+    if flujo.fea_opcional and anterior and anterior.tipo_firma == TipoFirma.FEA:
+        return TipoFirma.FEA
+    return None
+
+
+def _previos_heredados(documento, flujo):
+    """S-156/S-158: si no se indican, la nueva versión conserva los firmantes previos de la anterior (mismo tipo de firma)."""
+    anterior = documento.version_actual
+    if anterior and anterior.tipo_firma == flujo.tipo_firma and flujo.tipo_firma in (TipoFirma.FES, TipoFirma.FEA):
+        return list(anterior.firmantes_previos.values_list("usuario_id", flat=True))
+    return []
+
+
+def subir_nueva_version(ctx, documento, *, archivo, nota_cambios="", firmante=None, firmantes_previos=None,
+                        zona_firma=None, tipo_firma=None):
     """
     CU-05. La nueva versión vuelve a Borrador y reinicia aprobación y firma con
     las reglas vigentes (RN-05). Las versiones anteriores (incluidas las
@@ -223,8 +247,14 @@ def subir_nueva_version(ctx, documento, *, archivo, nota_cambios="", firmante=No
             status_code=409,
         )
     flujo = resolver_flujo(documento.categoria, documento.carpeta)
+    flujo = elegir_firma(flujo, tipo_firma or _firma_heredada(documento, flujo))  # S-159
     firmante = resolver_firmante(
         flujo.tipo_firma, firmante or _firmante_heredado(documento, flujo), autor=documento.autor, creador=ctx.actor
+    )
+    previos = firmas_previas.resolver_previos(
+        flujo.tipo_firma,
+        _previos_heredados(documento, flujo) if firmantes_previos is None else firmantes_previos,
+        firmante=firmante, autor=documento.autor, creador=ctx.actor,
     )
     validado = validar_archivo(archivo, solo_pdf=flujo.solo_pdf)
     _escanear(ctx, archivo, {"documento_id": documento.pk})
@@ -233,7 +263,10 @@ def subir_nueva_version(ctx, documento, *, archivo, nota_cambios="", firmante=No
         doc = Documento.objects.select_for_update().get(pk=documento.pk)
         anterior = doc.version_actual
         numero = (doc.versiones.order_by("-numero").values_list("numero", flat=True).first() or 0) + 1
-        version = _crear_version(ctx, doc, numero, archivo, validado, flujo, (nota_cambios or "").strip(), firmante)
+        version = _crear_version(
+            ctx, doc, numero, archivo, validado, flujo, (nota_cambios or "").strip(), firmante, zona_firma,
+            previos=previos,
+        )
         limpieza.archivos.append(version.archivo.name)
         doc.version_actual = version
         doc.save(update_fields=["version_actual", "fecha_actualizacion"])
@@ -364,7 +397,7 @@ def abrir_para_descarga(ctx, documento, version, modo=MODO_DESCARGA, original=Fa
             "La vista previa solo está disponible para PDF e imágenes.", codigo="vista_previa_no_disponible"
         )
     almacen = almacenamiento_privado()
-    sellado = version.firmada and bool(version.archivo_sellado) and not original
+    sellado = bool(version.archivo_sellado) and not original  # S-156: también con firmas previas
     nombre = version.archivo_sellado.name if sellado else version.archivo.name
     if not almacen.exists(nombre):
         logger.critical("Falta el archivo de la versión %s (%s)", version.pk, nombre)

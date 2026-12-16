@@ -8,7 +8,7 @@ import { Alerta, Avatar, Button, Cargando, Icon, Modal, PageTitle, Paginacion, u
 
 const POR_PAGINA = 25
 const GRUPOS = [['', 'Todas las acciones'], ['auth.', 'Sesiones'], ['usuario.', 'Usuarios'], ['carpeta.', 'Carpetas y permisos'], ['flujo.', 'Reglas y aprobaciones'], ['documento.', 'Documentos'], ['firma.', 'Firmas'], ['redaccion.', 'Borradores'], ['auditoria.', 'Auditoría']]
-const icono = (a: string) => a.startsWith('auth') ? 'lock' : a.startsWith('usuario') ? 'users' : a.startsWith('carpeta') ? 'folder' : a.startsWith('flujo') ? 'check' : a.startsWith('firma') || a === 'documento.firmado' ? 'shield' : a.includes('descargado') ? 'download' : 'file'
+const icono = (a: string) => a.startsWith('auth') ? 'lock' : a.startsWith('usuario') ? 'users' : a.startsWith('carpeta') ? 'folder' : a.startsWith('flujo') ? 'check' : a.startsWith('firma') || a === 'documento.firmado' || a === 'documento.firma_previa' ? 'shield' : a.includes('descargado') ? 'download' : 'file'
 
 /** `incrustada`: dentro de Administración (S-154), sin el título de página propio. */
 export function Auditoria({ incrustada = false }: { incrustada?: boolean }) {

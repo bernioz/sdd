@@ -9,13 +9,14 @@ export const ROLES: { valor: Rol; etiqueta: string; descripcion: string }[] = [
   { valor: 'FIRMANTE_FES', etiqueta: 'Firmante FES', descripcion: 'Sube archivos y firma con FES.' },
   { valor: 'USUARIO', etiqueta: 'Usuario', descripcion: 'Sube y crea archivos.' },
 ]
-export type AreaResumen = { id: number; nombre: string }
-export type Area = AreaResumen & { activa: boolean; usuarios: number; fecha_creacion: string; fecha_actualizacion: string }
+/** S-162: `nombre_completo` es «Área › Subárea» en las subáreas. */
+export type AreaResumen = { id: number; nombre: string; nombre_completo?: string }
+export type Area = AreaResumen & { nombre_completo: string; padre: number | null; subareas: number; activa: boolean; usuarios: number; fecha_creacion: string; fecha_actualizacion: string }
 export type UsuarioDirectorio = {
   id: number; email: string; nombre_completo: string; rol: Rol; rol_etiqueta: string; area: AreaResumen | null; activo: boolean
 }
 export type Usuario = {
-  id: number; email: string; nombre: string; apellidos: string; cargo: string; nombre_completo: string; rol: Rol; rol_etiqueta: string
+  id: number; email: string; nombre: string; apellidos: string; cargo: string; rut: string; nombre_completo: string; rol: Rol; rol_etiqueta: string
   area: AreaResumen | null
   es_aprobador: boolean; es_firmante_autorizado: boolean; es_firmante_fea: boolean; permisos: string[]
   activo: boolean; tiene_2fa: boolean; requiere_2fa: boolean; debe_cambiar_password: boolean
@@ -58,15 +59,20 @@ export type ResumenAdmin = {
 }
 
 export type TipoFirma = 'SIN_FIRMA' | 'FES' | 'FEA'
+/** S-159: diseño del PDF de «Crear archivo», según la categoría. */
+export type Plantilla = 'OFICIO' | 'MEMORANDUM' | 'CONTRATO' | 'RESOLUCION' | 'SIN_FORMATO'
 export type Categoria = {
   id: number; nombre: string; descripcion: string; tiene_regla: boolean; requiere_aprobacion: boolean | null
-  tipo_firma: TipoFirma | null; aprobador: UsuarioResumen | null; activa: boolean; fecha_creacion: string; fecha_actualizacion: string
+  tipo_firma: TipoFirma | null; aprobador: UsuarioResumen | null; fea_opcional: boolean; plantilla: Plantilla
+  activa: boolean; fecha_creacion: string; fecha_actualizacion: string
 }
 export type ReglaCarpeta = { carpeta: number; requiere_aprobacion: boolean; tipo_firma: TipoFirma; aprobador: UsuarioResumen | null; fecha_actualizacion: string }
 export type ReglaCarpetaEstado = { propia: ReglaCarpeta | null; efectiva: ReglaCarpeta | null; heredada_de: Miga | null; nota: string; advertencias: string[] }
 export type ResumenFlujo = {
   requiere_aprobacion: boolean; tipo_firma: string; aprobador: UsuarioResumen | null; origen: string; origen_nombre: string
   descripcion: string; solo_pdf: boolean; pasos: { estado: string; etiqueta: string }[]; nota: string
+  /** S-159: FES por defecto; quien sube puede elegir FEA. */
+  fea_opcional: boolean; plantilla: Plantilla
 }
 
 export type Estado = 'BORRADOR' | 'EN_REVISION' | 'CAMBIOS_SOLICITADOS' | 'RECHAZADO' | 'APROBADO' | 'VIGENTE' | 'POR_FIRMAR' | 'FIRMADO' | 'VENCIDO'
@@ -79,8 +85,12 @@ export type DocumentoLista = {
 }
 /** Cambio de flujo pendiente (S-155): quién lo pidió y a quién se deriva. */
 export type CambioPendiente = { id: number; solicitante: UsuarioResumen; destino: UsuarioResumen | null; tipo_firma: TipoFirma; motivo: string; fecha: string }
+/** Firmante FES que firma antes del firmante final, FEA o FES (S-156, S-158). */
+export type FirmantePrevio = { usuario: UsuarioResumen; orden: number; firmado: boolean; fecha: string | null }
 export type Seguimiento = DocumentoLista & {
-  cambio_flujo_pendiente: CambioPendiente | null
+  cambio_flujo_pendiente: CambioPendiente | null; firmantes_previos: FirmantePrevio[]
+  /** S-157: borrador de «Crear archivo» del que salió (solo para su autor): su texto se puede editar. */
+  borrador_id: number | null
   progreso: { estado: Estado; etiqueta: string; situacion: 'completado' | 'actual' | 'pendiente' }[]
   firmante: UsuarioResumen | null; fecha_estado: string
   ultima_decision: { decision: string; decision_etiqueta: string; comentario: string; aprobador: UsuarioResumen; fecha: string } | null
@@ -88,7 +98,7 @@ export type Seguimiento = DocumentoLista & {
 export type Version = {
   id: number; numero: number; nombre_original: string; extension: string; tipo_mime: string; tamano: number; sha256: string
   firmada: boolean; sha256_sellado: string; nota_cambios: string
-  flujo: { requiere_aprobacion: boolean; tipo_firma: TipoFirma; aprobador: UsuarioResumen | null; firmante: UsuarioResumen | null; origen: string; origen_id: number | null }
+  flujo: { requiere_aprobacion: boolean; tipo_firma: TipoFirma; aprobador: UsuarioResumen | null; firmante: UsuarioResumen | null; firmantes_previos: FirmantePrevio[]; origen: string; origen_id: number | null }
   creada_por: UsuarioResumen; fecha_creacion: string; es_actual: boolean
 }
 export type AccionFirma = { visible: boolean; habilitado: boolean; codigo: string | null; motivo: string | null; aviso?: string | null }
@@ -98,6 +108,10 @@ export type DocumentoDetalle = DocumentoLista & {
   fecha_estado: string; resumen_flujo: string; puede_decidir: boolean; puede_firmar: boolean; motivo_no_puede_firmar: string | null
   acciones_firma: { fes: AccionFirma; fea: AccionFirma }; solicitud_flujo_pendiente: number | null
   cambio_flujo_pendiente: CambioPendiente | null; puede_solicitar_cambio_flujo: boolean
+  /** S-156: me toca firmar como firmante previo (firmar, pedir cambios o rechazar). */
+  es_firmante_previo: boolean
+  /** S-157: borrador de «Crear archivo» del que salió (solo para su autor): su texto se puede editar. */
+  borrador_id: number | null
 }
 export type Actividad = { secuencia: number; fecha: string; actor: string; accion: string; datos: Record<string, unknown> }
 export type Aprobacion = { id: number; version: number; aprobador: UsuarioResumen; decision: string; decision_etiqueta: string; comentario: string; fecha: string }
@@ -106,7 +120,7 @@ export type Integridad = { version: number; sha256_registrado: string; sha256_ac
 export type Pendiente = {
   id: number; titulo: string; estado: string; autor: UsuarioResumen; categoria: string; carpeta: string; numero_version: number
   tipo_firma: string; aprobador: UsuarioResumen | null; fecha_envio: string; puede_decidir: boolean; motivo_bloqueo: string | null
-  cambio_flujo_pendiente: CambioPendiente | null
+  cambio_flujo_pendiente: CambioPendiente | null; es_firmante_previo: boolean; firmantes_previos: FirmantePrevio[]
 }
 export type PorFirmar = {
   id: number; titulo: string; estado: string; autor: UsuarioResumen; categoria: string; carpeta: string; numero_version: number
@@ -117,12 +131,14 @@ export type ResumenFirma = { documento_id: number; titulo: string; version: numb
 export type InicioFirma = { solicitud_id: string; correo: string; expira: string; intentos_permitidos: number; resumen: ResumenFirma }
 /** Posición del timbre en puntos PDF (origen abajo a la izquierda, como en el PDF). */
 export type ZonaTimbre = { pagina: number; x: number; y: number; ancho: number; alto: number }
-export type VistaTimbre = { version: number; paginas: { ancho: number; alto: number }[]; zona: ZonaTimbre }
+export type VistaTimbre = { version: number; paginas: { ancho: number; alto: number }[]; zona: ZonaTimbre; /** S-156: el timbre no baja de aquí (pie reservado a las leyendas). */ y_minima?: number }
 export type Verificacion = { token_confirmacion: string; expira: string; pregunta: string; resumen: ResumenFirma }
 export type Firma = {
   id: number; version: number; firmante: UsuarioResumen; tipo_firma: TipoFirma; metodo: string; metodo_etiqueta: string
   fecha: string; ip: string | null; codigo_verificacion: string; sha256_original: string; sha256_sellado: string; estado_validez: string
-  detalle_fea?: { archivo_subido: string; firmas_detectadas: { nombre: string; fecha: string; formato: string }[]; conserva_original: boolean; aviso_certificado: string | null } | null
+  /** S-156: firma de un firmante previo; el documento sigue hacia el firmante final. */
+  es_firma_previa?: boolean
+  detalle_fea?: { archivo_subido?: string; proveedor?: string; ambiente?: string; id_solicitud?: string; firmas_detectadas: { nombre: string; fecha: string; formato: string }[]; conserva_original: boolean; aviso_certificado: string | null } | null
 }
 export type IntegridadFirma = { firma_id: number; version: number; codigo_verificacion: string; integro: boolean; resultado: string; detalle: Record<string, unknown>; verificado_en: string }
 export type VerificacionFirma = IntegridadFirma & { documento: { id: number; titulo: string; carpeta: string }; firmante: string; cargo_firmante: string; tipo_firma: string; fecha_firma: string }
@@ -163,16 +179,21 @@ export type CertificadoFEA = {
 // ------------------------------------------------- Crear archivo (borradores) --
 /** Documento del editor (JSON de TipTap/ProseMirror). El backend valida qué nodos se aceptan. */
 export type NodoCuerpo = { type: string; text?: string; attrs?: Record<string, unknown>; marks?: { type: string }[]; content?: NodoCuerpo[] }
-export type FormatoOficio = 'OFICIO' | 'MEMORANDUM'
 export type AnexoBorrador = { id: number; nombre_original: string; tamano: number; orden: number; fecha_creacion: string }
 export type DatosBorrador = {
-  formato: FormatoOficio; titulo: string; materia: string; fecha: string | null; destinatario: string; destinatario_cargo: string
+  titulo: string; materia: string; fecha: string | null; destinatario: string; destinatario_cargo: string
   remitente_nombre: string; remitente_cargo: string; remitente_organizacion: string; distribucion: string; cuerpo: NodoCuerpo
-  carpeta: number | null; categoria: number | null; firmante: number | null; visibilidad: 'PUBLICO' | 'RESTRINGIDO'
+  /** S-160: secciones de una resolución (el cuerpo es el RESUELVO). */
+  vistos: NodoCuerpo; considerando: NodoCuerpo
+  carpeta: number | null; categoria: number | null; firmante: number | null; firmantes_previos: number[]; visibilidad: 'PUBLICO' | 'RESTRINGIDO'
+  /** S-159: '' = la firma de la categoría; 'FEA' si la categoría tiene FEA opcional y se eligió. */
+  tipo_firma: '' | 'FEA'
 }
-export type Borrador = DatosBorrador & { id: number; formato_etiqueta: string; anexos: AnexoBorrador[]; fecha_creacion: string; fecha_actualizacion: string }
+/** S-157: documento que salió del borrador; su texto se edita para crear la siguiente versión. */
+export type DocumentoDelBorrador = { id: number; titulo: string; estado: Estado; estado_etiqueta: string; numero_version: number; admite_nueva_version: boolean; motivo: string | null }
+export type Borrador = DatosBorrador & { id: number; anexos: AnexoBorrador[]; fecha_creacion: string; fecha_actualizacion: string; documento: DocumentoDelBorrador | null }
 export type BorradorLista = {
-  id: number; titulo: string; materia: string; formato: FormatoOficio; formato_etiqueta: string
+  id: number; titulo: string; materia: string
   carpeta: { id: number; nombre: string } | null; categoria: { id: number; nombre: string } | null
   anexos: number; fecha_creacion: string; fecha_actualizacion: string
 }

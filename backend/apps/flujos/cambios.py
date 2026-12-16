@@ -38,6 +38,7 @@ def flujo_de(version):
         "tipo_firma": version.tipo_firma,
         "aprobador_id": version.aprobador_id,
         "firmante_id": version.firmante_id,
+        "firmantes_previos_ids": list(version.firmantes_previos.values_list("usuario_id", flat=True)),
         "origen": version.origen_flujo,
         "origen_id": version.origen_flujo_id,
     }
@@ -63,6 +64,10 @@ def es_revisor_actual(usuario, documento):
     """El documento espera la revisión o la firma de `usuario` (S-155)."""
     if documento.estado not in ESTADOS_EN_REVISION_O_FIRMA or documento.en_papelera:
         return False
+    from apps.firmas.previos import es_previo_pendiente
+
+    if es_previo_pendiente(usuario, documento):  # S-156
+        return True
     version = documento.version_actual
     return getattr(usuario, "pk", None) in {
         version.aprobador_id if version.requiere_aprobacion else None, version.firmante_id,
@@ -137,6 +142,17 @@ def _firmante_propuesto(documento, version, tipo_firma, firmante):
     return resolver_firmante(tipo_firma, firmante, autor=documento.autor, creador=version.creada_por)
 
 
+def _exigir_sin_firmas_previas(version):
+    from apps.firmas.previos import tiene_firmas_previas
+
+    if tiene_firmas_previas(version):  # S-156
+        raise Conflicto(
+            "Ya firmaron algunos firmantes previos: no se puede cambiar el flujo de esta versión. "
+            "Recházalo o pide cambios para que el autor suba una nueva versión.",
+            codigo="con_firmas_previas",
+        )
+
+
 def crear_solicitud(ctx, documento, *, requiere_aprobacion, tipo_firma, motivo, aprobador=None, firmante=None):
     revisor = es_revisor_actual(ctx.actor, documento)
     exigir_acceso(ctx.actor, documento, NivelAcceso.LECTURA if revisor else NivelAcceso.EDICION)
@@ -157,6 +173,7 @@ def crear_solicitud(ctx, documento, *, requiere_aprobacion, tipo_firma, motivo, 
         raise Conflicto(  # CU-07 A2, HU-18; S-153: tampoco después de vencer (salvo un administrador)
             "Un documento firmado no admite cambio de flujo.", codigo="documento_firmado"
         )
+    _exigir_sin_firmas_previas(documento.version_actual)
     if tipo_firma != TipoFirma.SIN_FIRMA:
         # S-148: con firma, revisa el propio firmante; la aprobación y el aprobador que vengan no aplican.
         requiere_aprobacion, aprobador = False, None
@@ -260,7 +277,12 @@ def aceptar_solicitud(ctx, solicitud, comentario=""):
         )
 
         version = VersionDocumento.objects.get(pk=doc.version_actual_id)
+        _exigir_sin_firmas_previas(version)
         antes = flujo_de(version)
+        if solicitud.tipo_firma == TipoFirma.SIN_FIRMA:  # S-156/S-158: sin firma no hay firmantes previos
+            version.firmantes_previos.all().delete()
+        elif solicitud.firmante_id:  # el nuevo firmante final no puede ser además firmante previo
+            version.firmantes_previos.filter(usuario_id=solicitud.firmante_id).delete()
         version.requiere_aprobacion, version.aprobador = aprobacion_efectiva(  # S-148
             solicitud.requiere_aprobacion, solicitud.tipo_firma, solicitud.aprobador, solicitud.firmante
         )

@@ -94,7 +94,11 @@ class CategoriaViewSet(
         return self.get_paginated_response(ActividadSerializer(pagina, many=True).data)
 
     @extend_schema(
-        parameters=[OpenApiParameter("carpeta", OpenApiTypes.INT, required=True, description="Carpeta destino.")],
+        parameters=[
+            OpenApiParameter("carpeta", OpenApiTypes.INT, required=True, description="Carpeta destino."),
+            OpenApiParameter("firma", OpenApiTypes.STR, required=False,
+                             description="S-159: FEA si se elige en una categoría con «FEA opcional»."),
+        ],
         responses=ResumenFlujoSerializer,
         summary="Resumen del flujo que tendrá un documento (HU-08)",
     )
@@ -106,7 +110,8 @@ class CategoriaViewSet(
             raise ErrorNegocio("Indica la carpeta destino (parámetro `carpeta`).", codigo="carpeta_requerida")
         carpeta = get_object_or_404(Carpeta, pk=int(carpeta_id))
         ResolutorAcceso(request.user).exigir(carpeta, NivelAcceso.LECTURA)
-        flujo = services.resolver_flujo(categoria, carpeta, validar=False)
+        base = services.resolver_flujo(categoria, carpeta, validar=False)
+        flujo = services.elegir_firma(base, request.query_params.get("firma") or None)
         pasos = pasos_del_flujo(flujo.requiere_aprobacion, flujo.requiere_firma)
         return Response(ResumenFlujoSerializer({
             "requiere_aprobacion": flujo.requiere_aprobacion,
@@ -116,6 +121,8 @@ class CategoriaViewSet(
             "origen_nombre": flujo.origen_nombre,
             "descripcion": flujo.descripcion(),
             "solo_pdf": flujo.solo_pdf,
+            "fea_opcional": base.fea_opcional,
+            "plantilla": categoria.plantilla,
             "pasos": [{"estado": p, "etiqueta": Estado(p).label} for p in pasos],
             "nota": services.NOTA_REGLAS,
         }).data)
